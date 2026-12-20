@@ -1,0 +1,23 @@
+# ci-flow checks (`dagger.toml` includes its preset) on the shared Dagger engine.
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dagger:
+    # Skipped until the repository variable DAGGER_ENGINE points at an engine (`-` is the placeholder).
+    if: vars.DAGGER_ENGINE != '' && vars.DAGGER_ENGINE != '-'
+    uses: superjugger88/ci-flow/.github/workflows/dagger.yml@094ca3537d7e439b31d01612d983ce638eade387 # v2.0.0
+    with:
+      engine: ${{ vars.DAGGER_ENGINE }}
+    permissions:
+      contents: read
