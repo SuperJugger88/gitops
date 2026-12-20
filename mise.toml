@@ -1,0 +1,10 @@
+# Team toolchain for this repository; end environments get theirs from provision/environments (Flox).
+[tools]
+argocd = "3.6.7"
+"github:akuity/kargo" = "1.12.10"
+helm = "4.3.3"
+kubectl = "1.38.0"
+kyverno = "1.20.0"
+crossplane = "2.5.1"
+openbao = "2.7.4"
+"npm:renovate" = "45.44.5"
