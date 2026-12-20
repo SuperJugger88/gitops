@@ -1,0 +1,97 @@
+cronjob:
+  schedule: "0 * * * *"
+
+# RENOVATE_PLATFORM, RENOVATE_ENDPOINT, RENOVATE_TOKEN, RENOVATE_AUTODISCOVER_FILTER and, when air-gapped,
+# HTTPS_PROXY / RENOVATE_HOST_RULES; synced from OpenBao by External Secrets.
+existingSecret: renovate-env
+
+renovate:
+  configIsJavaScript: true
+  # Global rules: repositories carry no renovate.json.
+  config: |
+    module.exports = {
+      autodiscover: true,
+      onboarding: false,
+      requireConfig: "optional",
+      extends: ["config:recommended"],
+
+      argocd: {
+        managerFilePatterns: ["/(^|/)apps/.+\\.ya?ml$/"],
+      },
+
+      customManagers: [
+        {
+          customType: "regex",
+          description: "Dagger module and include pins by tag in dagger.toml / dagger-module.toml",
+          managerFilePatterns: ["/(^|/)(dagger|dagger-module)\\.toml$/"],
+          matchStrings: [
+            'source\\s*=\\s*"(?<depName>github\\.com/[^/"]+/[^/"@]+)(?:/[^"@]*)?@(?<currentValue>v\\d+\\.\\d+\\.\\d+[^"]*)"',
+          ],
+          packageNameTemplate: "https://{{{depName}}}",
+          datasourceTemplate: "git-tags",
+        },
+        {
+          customType: "regex",
+          description: "Dagger module pins by commit SHA (repositories without release tags)",
+          managerFilePatterns: ["/(^|/)(dagger|dagger-module)\\.toml$/"],
+          matchStrings: [
+            'source\\s*=\\s*"(?<depName>github\\.com/[^/"]+/[^/"@]+)(?:/[^"@]*)?@(?<currentDigest>[a-f0-9]{40})"',
+          ],
+          packageNameTemplate: "https://{{{depName}}}",
+          currentValueTemplate: "main",
+          datasourceTemplate: "git-refs",
+        },
+        {
+          customType: "regex",
+          description: "Digest-pinned container images in Dang modules",
+          managerFilePatterns: ["/\\.dang$/"],
+          matchStrings: [
+            '"(?<depName>[a-z0-9.\\-/]+):(?<currentValue>[\\w.\\-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"',
+          ],
+          datasourceTemplate: "docker",
+        },
+        {
+          customType: "regex",
+          description: "Digest-pinned image defaults of CI template inputs (GitLab components, reusable workflows)",
+          managerFilePatterns: ["/(^|/)(templates|\\.github/workflows)/[^/]+\\.ya?ml$/"],
+          matchStrings: [
+            "default:\\s*(?<depName>[a-z0-9.\\-/]+):(?<currentValue>[\\w.\\-]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+          ],
+          datasourceTemplate: "docker",
+        },
+        {
+          customType: "regex",
+          description: "Dagger engine version of Dagger modules",
+          managerFilePatterns: ["/(^|/)dagger-module\\.toml$/"],
+          matchStrings: ['engineVersion\\s*=\\s*"(?<currentValue>v[^"]+)"'],
+          depNameTemplate: "dagger/dagger",
+          datasourceTemplate: "github-tags",
+        },
+        {
+          customType: "regex",
+          description: "Flake inputs pinned by commit in Flox manifests (e.g. the Dagger CLI from github:dagger/nix)",
+          managerFilePatterns: ["/(^|/)\\.flox/env/manifest\\.toml$/"],
+          matchStrings: [
+            'flake\\s*=\\s*"github:(?<depName>[^/"]+/[^/"]+)/(?<currentDigest>[a-f0-9]{40})#',
+          ],
+          packageNameTemplate: "https://github.com/{{{depName}}}",
+          currentValueTemplate: "main",
+          datasourceTemplate: "git-refs",
+        },
+      ],
+
+      packageRules: [
+        {
+          description: "CLI flake, engine image, engine chart and module engineVersion move together; betas included while on 1.0 beta",
+          matchDepNames: ["dagger/dagger", "dagger/nix", "registry.dagger.io/engine", "dagger-helm"],
+          groupName: "dagger",
+          versioning: "semver",
+          ignoreUnstable: false,
+        },
+        {
+          description: "Engine image variants (-gpu, ...) sort above plain betas in semver; only plain tags",
+          matchDepNames: ["registry.dagger.io/engine"],
+          allowedVersions: "/^v\\d+\\.\\d+\\.\\d+(-beta\\.\\d+)?$/",
+        },
+      ],
+    };

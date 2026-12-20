@@ -1,0 +1,38 @@
+engine:
+  # Registry mirrors point every image pull at the internal proxy cache (e.g. Artifact Keeper).
+  configJson: |
+    {
+      "registries": {
+        "docker.io": { "mirrors": ["docker.artifacts.internal"] },
+        "ghcr.io": { "mirrors": ["ghcr.artifacts.internal"] },
+        "gcr.io": { "mirrors": ["gcr.artifacts.internal"] },
+        "cgr.dev": { "mirrors": ["cgr.artifacts.internal"] },
+        "registry.dagger.io": { "mirrors": ["dagger.artifacts.internal"] },
+        "docker.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] },
+        "ghcr.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] },
+        "gcr.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] },
+        "cgr.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] },
+        "dagger.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] }
+      },
+      "security": {
+        "insecureRootCapabilities": false
+      },
+      "gc": {
+        "maxUsedSpace": "75%",
+        "reservedSpace": "10GB",
+        "minFreeSpace": "20%"
+      }
+    }
+
+  # Internal CA bundle, distributed to namespaces as ConfigMap `internal-ca` (e.g. by trust-manager).
+  volumes:
+    - name: internal-ca
+      configMap:
+        name: internal-ca
+        items:
+          - key: ca.crt
+            path: internal-ca.pem
+  volumeMounts:
+    - name: internal-ca
+      mountPath: /etc/dagger/certs
+      readOnly: true
