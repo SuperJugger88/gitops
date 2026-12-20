@@ -19,6 +19,11 @@ renovate:
         managerFilePatterns: ["/(^|/)apps/.+\\.ya?ml$/"],
       },
 
+      // Moves submodule pointers (homelab) to the latest commit of their `branch` in .gitmodules.
+      "git-submodules": {
+        enabled: true,
+      },
+
       customManagers: [
         {
           customType: "regex",
