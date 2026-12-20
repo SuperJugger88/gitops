@@ -19,5 +19,8 @@ jobs:
     uses: superjugger88/ci-flow/.github/workflows/dagger.yml@094ca3537d7e439b31d01612d983ce638eade387 # v2.0.0
     with:
       engine: ${{ vars.DAGGER_ENGINE }}
+    # The called workflow's publish job declares these; GitHub requires them even when publish is off.
     permissions:
       contents: read
+      packages: write
+      id-token: write
