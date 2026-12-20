@@ -15,7 +15,7 @@ spec:
       helm:
         valueFiles:
           - $values/values/renovate/values.yaml
-    - repoURL: https://github.com/YOUR_ORG/gitops.git
+    - repoURL: https://github.com/superjugger88/gitops.git
       targetRevision: main
       ref: values
   syncPolicy:

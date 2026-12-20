@@ -13,6 +13,6 @@ Desired state of everything that runs in the cluster, reconciled by Argo CD.
 - ConfigMap `internal-ca` (key `ca.crt`) in `dagger`, e.g. from trust-manager.
 - Secret `renovate-env` in `renovate`, e.g. an External Secret from OpenBao.
 
-`repoURL: https://github.com/YOUR_ORG/gitops.git` in `apps/` is this repository's URL.
+`repoURL: https://github.com/superjugger88/gitops.git` in `apps/` is this repository's URL.
 
 Tools: `mise.toml` for the team; ops hosts get theirs from `provision/environments/ops` (Flox).
