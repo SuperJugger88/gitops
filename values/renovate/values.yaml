@@ -81,7 +81,7 @@ renovate:
       packageRules: [
         {
           description: "CLI, engine image, engine chart and module engineVersion move together; betas included while on 1.0 beta",
-          matchDepNames: ["dagger/dagger", "registry.dagger.io/engine", "dagger-helm"],
+          matchDepNames: ["dagger/dagger", "registry.dagger.io/engine", "registry.dagger.io/dagger-helm"],
           groupName: "dagger",
           versioning: "semver",
           ignoreUnstable: false,
