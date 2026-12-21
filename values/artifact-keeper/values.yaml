@@ -24,8 +24,8 @@ backend:
     tag: "1.13.2"
   persistence:
     enabled: false
+  # Repositories, Zitadel SSO, groups and CI OIDC are managed through the API by `iac` (artifactkeeper.go).
   env:
-    OIDC_ISSUER_URL: https://auth.homelab.internal
     STORAGE_BACKEND: s3
     S3_BUCKET: artifact-keeper
     S3_REGION: us-east-1

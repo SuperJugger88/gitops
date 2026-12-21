@@ -5,8 +5,8 @@ metadata:
   annotations:
     policies.kyverno.io/description: >-
       Images published by this organization run only with a Cosign signature from the homelab key: the OpenBao
-      transit key `homelab-cosign` that `ci-flow` publish signs with (COSIGN_SIGNING_KEY), whose public half is
-      the `iac` output `cosignPublicKey`. Until the platform stage exists, `key.data` is the bootstrap file key.
+      transit key `homelab-cosign` that `ci-flow` publish signs with (COSIGN_SIGNING_KEY). Its public half is the
+      ConfigMap `kyverno/homelab-cosign`, written by `iac`; until it exists, no such image is admitted.
       Signed offline: no Rekor, Fulcio or CT log, so verification works air-gapped.
 spec:
   validationActions: [Deny]
@@ -18,15 +18,14 @@ spec:
         resources: [pods]
   matchImageReferences:
     - glob: ghcr.io/superjugger88/*
+  variables:
+    - name: publicKey
+      expression: resource.Get("v1", "configmaps", "kyverno", "homelab-cosign").data["cosign.pub"]
   attestors:
     - name: homelab
       cosign:
         key:
-          data: |
-            -----BEGIN PUBLIC KEY-----
-            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdAshK2DUU7gaISfFuswM8osWu91V
-            EH7K19L3MwID9iN6D9YRWSOQqQzRMRxTvKSkEEJcISQ6YIDtHQwycaiuiQ==
-            -----END PUBLIC KEY-----
+          expression: variables.publicKey
         ctlog:
           insecureIgnoreTlog: true
           insecureIgnoreSCT: true

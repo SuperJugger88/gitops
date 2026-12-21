@@ -15,7 +15,8 @@ Desired state of everything running in the Kubernetes cluster, reconciled by Arg
   `apps` (this repository, `apps-*` namespaces, no cluster-scoped resources).
 - `manifests/` — `ClusterSecretStore` (`openbao`), internal PKI `ClusterIssuer` + `Bundle`, Cilium `Gateway` +
   `HTTPRoute`s + L2 announcements, CloudNativePG `platform-pg` with Barman Cloud backups, `ExternalSecret`s,
-  `apps-dev`/`apps-stage`/`apps-prod` namespaces (`restricted`), OpenBao Raft snapshot `CronJob`.
+  `apps-dev`/`apps-stage`/`apps-prod` namespaces (`restricted`, default-deny `CiliumNetworkPolicy`: own namespace,
+  DNS, Gateway and metrics only; apps ship their other flows), OpenBao Raft snapshot `CronJob`.
 - `crossplane/` — Crossplane S3 provider; `storage/` — RustFS buckets (`cnpg-backups`, `velero`, `openbao-snapshots`)
   managed through it, never deleted by a prune.
 - `monitoring/` — VictoriaMetrics scrape targets (including the seal OpenBao outside the cluster, through the
@@ -23,7 +24,7 @@ Desired state of everything running in the Kubernetes cluster, reconciled by Arg
 - `upgrades/` — desired Talos and Kubernetes versions, rolled out node by node by tuppr.
 - `values/<app>/values.yaml` — minimal Helm values per chart; upstream defaults stay untouched.
 - `policies/` — Kyverno policies: no `latest` tags, requests/limits in `apps-*`, offline Cosign signatures
-  (public half of the OpenBao transit key `homelab-cosign`, `iac` output `cosignPublicKey`; no Rekor/Fulcio) on
+  (public half of the OpenBao transit key `homelab-cosign`, read from the ConfigMap `kyverno/homelab-cosign` that `iac` writes; no Rekor/Fulcio) on
   `ghcr.io/superjugger88/*` images.
 - `tests/policies/` — `kyverno-test.yaml` suites and fixture Pods (kept outside `policies/`).
 
