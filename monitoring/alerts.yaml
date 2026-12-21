@@ -40,6 +40,12 @@ spec:
             severity: critical
           annotations:
             summary: "OpenBao Raft snapshot job {{ $labels.job_name }} failed."
+        - alert: RestoreDrillFailed
+          expr: kube_job_status_failed{job_name=~"(openbao|postgres)-restore-drill-.*"} > 0
+          labels:
+            severity: critical
+          annotations:
+            summary: "Restore drill {{ $labels.job_name }} failed: the latest backup in RustFS may not restore."
     - name: platform
       rules:
         - alert: OpenBaoSealed

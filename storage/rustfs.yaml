@@ -19,7 +19,8 @@ spec:
           aws_secret_access_key = {{ .RUSTFS_SECRET_KEY }}
   dataFrom:
     - extract:
-        key: storage/rustfs
+        # Creates and configures buckets; denied object access and bucket deletion (`iac/storage.go`).
+        key: storage/crossplane
 ---
 apiVersion: aws.m.upbound.io/v1beta1
 kind: ClusterProviderConfig
@@ -61,6 +62,19 @@ apiVersion: s3.aws.m.upbound.io/v1beta1
 kind: Bucket
 metadata:
   name: velero
+  namespace: crossplane-system
+spec:
+  managementPolicies: [Observe, Create, Update, LateInitialize]
+  forProvider:
+    region: us-east-1
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: rustfs
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: artifact-keeper
   namespace: crossplane-system
 spec:
   managementPolicies: [Observe, Create, Update, LateInitialize]

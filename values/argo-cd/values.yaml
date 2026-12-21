@@ -1,6 +1,20 @@
 dex:
   enabled: false
 
+# Helm in the repo server trusts the internal CA serving Artifact Keeper (bundle includes the public roots).
+repoServer:
+  env:
+    - name: SSL_CERT_FILE
+      value: /etc/ssl/homelab/ca.crt
+  volumes:
+    - name: internal-ca
+      configMap:
+        name: internal-ca
+  volumeMounts:
+    - name: internal-ca
+      mountPath: /etc/ssl/homelab
+      readOnly: true
+
 configs:
   params:
     server.insecure: true
@@ -18,6 +32,12 @@ configs:
     policy.default: role:readonly
     policy.csv: |
       g, platform-admins, role:admin
+  # OCI charts through Artifact Keeper's image remotes (`appsets/platform.yaml` rewrites repoURL); public, no credentials.
+  credentialTemplates:
+    artifact-keeper-oci:
+      url: artifacts.homelab.internal/
+      type: helm
+      enableOCI: "true"
   repositories:
     dagger-oci:
       name: dagger-helm

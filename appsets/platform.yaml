@@ -1,6 +1,9 @@
 # Every platform component as one ApplicationSet, so a single RollingSync orders all waves
 # (Argo CD orders RollingSync steps only within one ApplicationSet). Elements with `chart` are Helm
 # releases valued from `values/<name>/values.yaml`; elements with `path` are plain manifest directories.
+# Charts keep their upstream `repoURL` here (Renovate tracks it); once `iac` labels the in-cluster Secret
+# `homelab.internal/artifact-keeper=ready`, every chart is pulled through Artifact Keeper instead:
+# HTTP repositories from the Helm remote `helm-<host-and-path>`, OCI charts from the registry's image remote.
 apiVersion: argoproj.io/v1alpha1
 kind: ApplicationSet
 metadata:
@@ -9,6 +12,9 @@ metadata:
 spec:
   goTemplate: true
   goTemplateOptions: ["missingkey=error"]
+  # The cluster generator yields nothing while the in-cluster Secret is missing; never let that prune the platform.
+  syncPolicy:
+    preserveResourcesOnDeletion: true
   strategy:
     type: RollingSync
     rollingSync:
@@ -22,58 +28,66 @@ spec:
         - matchExpressions: [{key: homelab.internal/wave, operator: In, values: ["2"]}]
         - matchExpressions: [{key: homelab.internal/wave, operator: In, values: ["3"]}]
   generators:
-    - list:
-        elements:
-          # Standard Gateway API CRDs before Cilium & cert-manager (-3)
-          - {name: gateway-api-crds, namespace: kube-system, repoURL: "https://github.com/kubernetes-sigs/gateway-api.git", revision: v1.7.1, path: config/crd/standard, trust: "false", wave: "-4", psa: privileged}
-          # Wave -3: eBPF CNI / Gateway API, TLS PKI controller, local NVMe StorageClass, PostgreSQL operator
-          - {name: cilium, namespace: kube-system, repoURL: "https://helm.cilium.io", chart: cilium, version: "1.20.6", wave: "-3", trust: "false", psa: privileged}
-          - {name: cert-manager, namespace: cert-manager, repoURL: "https://charts.jetstack.io", chart: cert-manager, version: v1.22.0, wave: "-3", trust: "false", psa: baseline}
-          - {name: openebs, namespace: openebs, repoURL: "https://openebs.github.io/openebs", chart: openebs, version: "4.6.2", wave: "-3", trust: "false", psa: privileged}
-          - {name: cloudnative-pg, namespace: cnpg-system, repoURL: "https://cloudnative-pg.io/charts", chart: cloudnative-pg, version: "0.30.0", wave: "-3", trust: "false", psa: baseline}
-          # Wave -2: CA bundle distribution, Raft HA OpenBao, ESO, Kyverno policy engine, CNPG Barman Cloud backup plugin
-          - {name: trust-manager, namespace: cert-manager, repoURL: "https://charts.jetstack.io", chart: trust-manager, version: v0.26.0, wave: "-2", trust: "false", psa: baseline}
-          - {name: openbao, namespace: openbao, repoURL: "https://openbao.github.io/openbao-helm", chart: openbao, version: "0.30.9", wave: "-2", trust: "false", psa: baseline}
-          - {name: external-secrets, namespace: external-secrets, repoURL: "https://charts.external-secrets.io", chart: external-secrets, version: "3.0.0", wave: "-2", trust: "false", psa: baseline}
-          - {name: kyverno, namespace: kyverno, repoURL: "https://kyverno.github.io/kyverno", chart: kyverno, version: "3.10.0", wave: "-2", trust: "false", psa: baseline}
-          - {name: plugin-barman-cloud, namespace: cnpg-system, repoURL: "https://cloudnative-pg.io/charts", chart: plugin-barman-cloud, version: "0.9.0", wave: "-2", trust: "false", psa: baseline}
-          # Wave -1: platform manifests and Kyverno policies, once CRDs and controllers exist
-          - {name: platform-manifests, namespace: argocd, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: manifests, trust: "false", wave: "-1", psa: baseline}
-          - {name: kyverno-policies, namespace: kyverno, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: policies, trust: "false", wave: "-1", psa: baseline}
-          # Wave 0: RustFS S3 object storage, Zitadel OIDC/SAML IdP, Artifact Keeper proxy/registry, self-managed Argo CD
-          - {name: rustfs, namespace: rustfs, repoURL: "https://charts.rustfs.com", chart: rustfs, version: "1.1.0", wave: "0", trust: "true", psa: baseline}
-          - {name: zitadel, namespace: zitadel, repoURL: "https://charts.zitadel.com", chart: zitadel, version: "10.5.0", wave: "0", trust: "false", psa: baseline}
-          - {name: artifact-keeper, namespace: artifact-keeper, repoURL: "https://artifact-keeper.github.io/artifact-keeper-iac", chart: artifact-keeper, version: "1.9.55", wave: "0", trust: "true", psa: baseline}
-          - {name: argo-cd, namespace: argocd, repoURL: "https://argoproj.github.io/argo-helm", chart: argo-cd, version: "10.20.12", wave: "0", trust: "true", psa: baseline}
-          # Wave 1: Observability, Tetragon eBPF security, ExternalDNS (Gateway API), runners, progressive delivery, Crossplane,
-          # KEDA event-driven pod autoscaling (nodes are fixed bare metal, so no node autoscaler)
-          - {name: keda, namespace: keda, repoURL: "https://kedacore.github.io/charts", chart: keda, version: "2.21.2", wave: "1", trust: "false", psa: baseline}
-          - {name: victoria-metrics, namespace: observability, repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, version: "0.101.0", wave: "1", trust: "false", psa: privileged}
-          - {name: victoria-logs, namespace: observability, repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-logs-single, version: "0.13.15", wave: "1", trust: "false", psa: privileged}
-          - {name: victoria-traces, namespace: observability, repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-traces-single, version: "0.1.13", wave: "1", trust: "false", psa: privileged}
-          - {name: opentelemetry-operator, namespace: observability, repoURL: "https://open-telemetry.github.io/opentelemetry-helm-charts", chart: opentelemetry-operator, version: "0.132.0", wave: "1", trust: "false", psa: privileged}
-          - {name: opentelemetry-collector, namespace: observability, repoURL: "https://open-telemetry.github.io/opentelemetry-helm-charts", chart: opentelemetry-collector, version: "0.185.0", wave: "1", trust: "false", psa: privileged}
-          - {name: vector, namespace: observability, repoURL: "https://helm.vector.dev", chart: vector, version: "0.64.0", wave: "1", trust: "false", psa: privileged}
-          - {name: robusta, namespace: observability, repoURL: "https://robusta-charts.storage.googleapis.com", chart: robusta, version: "0.57.0", wave: "1", trust: "false", psa: privileged}
-          - {name: tetragon, namespace: kube-system, repoURL: "https://helm.cilium.io", chart: tetragon, version: "1.8.0", wave: "1", trust: "false", psa: privileged}
-          - {name: external-dns, namespace: kube-system, repoURL: "https://kubernetes-sigs.github.io/external-dns", chart: external-dns, version: "1.24.0", wave: "1", trust: "false", psa: privileged}
-          - {name: arc-controller, namespace: arc-systems, repoURL: ghcr.io/actions/actions-runner-controller-charts, chart: gha-runner-scale-set-controller, version: "0.15.1", wave: "1", trust: "false", psa: baseline}
-          - {name: argo-rollouts, namespace: argo-rollouts, repoURL: "https://argoproj.github.io/argo-helm", chart: argo-rollouts, version: "2.44.2", wave: "1", trust: "false", psa: baseline}
-          - {name: crossplane, namespace: crossplane-system, repoURL: "https://charts.crossplane.io/stable", chart: crossplane, version: "2.5.0", wave: "1", trust: "false", psa: baseline}
-          # Wave 2: Dagger CI engine, ARC runners, Renovate, Kargo promotion, Backstage IDP, tuppr Talos/Kubernetes upgrades,
-          # Crossplane S3 provider, scrape targets and alerts, Velero S3 backups -> RustFS
-          - {name: dagger-engine, namespace: dagger, repoURL: registry.dagger.io, chart: dagger-helm, version: 1.0.0-beta.33, wave: "2", trust: "true", psa: privileged}
-          - {name: arc-runners, namespace: arc-runners, repoURL: ghcr.io/actions/actions-runner-controller-charts, chart: gha-runner-scale-set, version: "0.15.1", wave: "2", trust: "true", psa: baseline}
-          - {name: renovate, namespace: renovate, repoURL: ghcr.io/renovatebot/charts, chart: renovate, version: "47.39.5", wave: "2", trust: "true", psa: baseline}
-          - {name: kargo, namespace: kargo, repoURL: ghcr.io/akuity/kargo-charts, chart: kargo, version: "1.12.10", wave: "2", trust: "false", psa: baseline}
-          - {name: backstage, namespace: backstage, repoURL: ghcr.io/backstage/charts, chart: backstage, version: "2.13.0", wave: "2", trust: "false", psa: baseline}
-          - {name: tuppr, namespace: system-upgrade, repoURL: ghcr.io/home-operations/charts, chart: tuppr, version: "0.5.16", wave: "2", trust: "false", psa: baseline}
-          - {name: crossplane-providers, namespace: crossplane-system, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: crossplane, trust: "false", wave: "2", psa: baseline}
-          - {name: monitoring, namespace: observability, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: monitoring, trust: "false", wave: "2", psa: privileged}
-          - {name: velero, namespace: velero, repoURL: "https://vmware-tanzu.github.io/helm-charts", chart: velero, version: "12.2.6", wave: "2", trust: "true", psa: baseline}
-          # Wave 3: resources whose CRDs and backends arrive in wave 2 (Crossplane provider, tuppr)
-          - {name: object-storage, namespace: crossplane-system, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: storage, trust: "false", wave: "3", psa: baseline}
-          - {name: upgrades, namespace: system-upgrade, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: upgrades, trust: "false", wave: "3", psa: baseline}
+    - matrix:
+        generators:
+          # First, so an element's `name` wins over the cluster's when Argo CD merges the parameters.
+          - list:
+              elements:
+                # Standard Gateway API CRDs before Cilium & cert-manager (-3)
+                - {name: gateway-api-crds, namespace: kube-system, repoURL: "https://github.com/kubernetes-sigs/gateway-api.git", revision: v1.7.1, path: config/crd/standard, trust: "false", wave: "-4", psa: privileged}
+                # Wave -3: eBPF CNI / Gateway API, TLS PKI controller, local NVMe StorageClass, PostgreSQL operator
+                - {name: cilium, namespace: kube-system, repoURL: "https://helm.cilium.io", chart: cilium, version: "1.20.6", wave: "-3", trust: "false", psa: privileged}
+                - {name: cert-manager, namespace: cert-manager, repoURL: "https://charts.jetstack.io", chart: cert-manager, version: v1.22.0, wave: "-3", trust: "false", psa: baseline}
+                - {name: openebs, namespace: openebs, repoURL: "https://openebs.github.io/openebs", chart: openebs, version: "4.6.2", wave: "-3", trust: "false", psa: privileged}
+                - {name: cloudnative-pg, namespace: cnpg-system, repoURL: "https://cloudnative-pg.io/charts", chart: cloudnative-pg, version: "0.30.0", wave: "-3", trust: "false", psa: baseline}
+                # Wave -2: CA bundle distribution, Raft HA OpenBao, ESO, Kyverno policy engine, CNPG Barman Cloud backup plugin
+                - {name: trust-manager, namespace: cert-manager, repoURL: "https://charts.jetstack.io", chart: trust-manager, version: v0.26.0, wave: "-2", trust: "false", psa: baseline}
+                - {name: openbao, namespace: openbao, repoURL: "https://openbao.github.io/openbao-helm", chart: openbao, version: "0.30.9", wave: "-2", trust: "false", psa: baseline}
+                - {name: external-secrets, namespace: external-secrets, repoURL: "https://charts.external-secrets.io", chart: external-secrets, version: "3.0.0", wave: "-2", trust: "false", psa: baseline}
+                - {name: kyverno, namespace: kyverno, repoURL: "https://kyverno.github.io/kyverno", chart: kyverno, version: "3.10.0", wave: "-2", trust: "false", psa: baseline}
+                - {name: plugin-barman-cloud, namespace: cnpg-system, repoURL: "https://cloudnative-pg.io/charts", chart: plugin-barman-cloud, version: "0.9.0", wave: "-2", trust: "false", psa: baseline}
+                # Wave -1: platform manifests and Kyverno policies, once CRDs and controllers exist
+                - {name: platform-manifests, namespace: argocd, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: manifests, trust: "false", wave: "-1", psa: baseline}
+                - {name: kyverno-policies, namespace: kyverno, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: policies, trust: "false", wave: "-1", psa: baseline}
+                # Wave 0: RustFS S3 object storage, Zitadel OIDC/SAML IdP, Artifact Keeper proxy/registry, self-managed Argo CD
+                - {name: rustfs, namespace: rustfs, repoURL: "https://charts.rustfs.com", chart: rustfs, version: "1.1.0", wave: "0", trust: "true", psa: baseline}
+                - {name: zitadel, namespace: zitadel, repoURL: "https://charts.zitadel.com", chart: zitadel, version: "10.5.0", wave: "0", trust: "false", psa: baseline}
+                - {name: artifact-keeper, namespace: artifact-keeper, repoURL: "https://artifact-keeper.github.io/artifact-keeper-iac", chart: artifact-keeper, version: "1.9.55", wave: "0", trust: "true", psa: baseline}
+                - {name: argo-cd, namespace: argocd, repoURL: "https://argoproj.github.io/argo-helm", chart: argo-cd, version: "10.20.12", wave: "0", trust: "true", psa: baseline}
+                # Wave 1: Observability, Tetragon eBPF security, ExternalDNS (Gateway API), runners, progressive delivery, Crossplane,
+                # KEDA event-driven pod autoscaling (nodes are fixed bare metal, so no node autoscaler)
+                - {name: keda, namespace: keda, repoURL: "https://kedacore.github.io/charts", chart: keda, version: "2.21.2", wave: "1", trust: "false", psa: baseline}
+                - {name: victoria-metrics, namespace: observability, repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, version: "0.101.0", wave: "1", trust: "false", psa: privileged}
+                - {name: victoria-logs, namespace: observability, repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-logs-single, version: "0.13.15", wave: "1", trust: "false", psa: privileged}
+                - {name: victoria-traces, namespace: observability, repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-traces-single, version: "0.1.13", wave: "1", trust: "false", psa: privileged}
+                - {name: opentelemetry-operator, namespace: observability, repoURL: "https://open-telemetry.github.io/opentelemetry-helm-charts", chart: opentelemetry-operator, version: "0.132.0", wave: "1", trust: "false", psa: privileged}
+                - {name: opentelemetry-collector, namespace: observability, repoURL: "https://open-telemetry.github.io/opentelemetry-helm-charts", chart: opentelemetry-collector, version: "0.185.0", wave: "1", trust: "false", psa: privileged}
+                - {name: vector, namespace: observability, repoURL: "https://helm.vector.dev", chart: vector, version: "0.64.0", wave: "1", trust: "false", psa: privileged}
+                - {name: robusta, namespace: observability, repoURL: "https://robusta-charts.storage.googleapis.com", chart: robusta, version: "0.57.0", wave: "1", trust: "false", psa: privileged}
+                - {name: tetragon, namespace: kube-system, repoURL: "https://helm.cilium.io", chart: tetragon, version: "1.8.0", wave: "1", trust: "false", psa: privileged}
+                - {name: external-dns, namespace: kube-system, repoURL: "https://kubernetes-sigs.github.io/external-dns", chart: external-dns, version: "1.24.0", wave: "1", trust: "false", psa: privileged}
+                - {name: arc-controller, namespace: arc-systems, repoURL: ghcr.io/actions/actions-runner-controller-charts, chart: gha-runner-scale-set-controller, version: "0.15.1", wave: "1", trust: "false", psa: baseline}
+                - {name: argo-rollouts, namespace: argo-rollouts, repoURL: "https://argoproj.github.io/argo-helm", chart: argo-rollouts, version: "2.44.2", wave: "1", trust: "false", psa: baseline}
+                - {name: crossplane, namespace: crossplane-system, repoURL: "https://charts.crossplane.io/stable", chart: crossplane, version: "2.5.0", wave: "1", trust: "false", psa: baseline}
+                # Wave 2: Dagger CI engine, ARC runners, Renovate, Kargo promotion, Backstage IDP, tuppr Talos/Kubernetes upgrades,
+                # Crossplane S3 provider, scrape targets and alerts, Velero S3 backups -> RustFS
+                - {name: dagger-engine, namespace: dagger, repoURL: registry.dagger.io, chart: dagger-helm, version: 1.0.0-beta.33, wave: "2", trust: "true", psa: privileged}
+                - {name: arc-runners, namespace: arc-runners, repoURL: ghcr.io/actions/actions-runner-controller-charts, chart: gha-runner-scale-set, version: "0.15.1", wave: "2", trust: "true", psa: baseline}
+                - {name: renovate, namespace: renovate, repoURL: ghcr.io/renovatebot/charts, chart: renovate, version: "47.39.5", wave: "2", trust: "true", psa: baseline}
+                - {name: kargo, namespace: kargo, repoURL: ghcr.io/akuity/kargo-charts, chart: kargo, version: "1.12.10", wave: "2", trust: "false", psa: baseline}
+                - {name: backstage, namespace: backstage, repoURL: ghcr.io/backstage/charts, chart: backstage, version: "2.13.0", wave: "2", trust: "false", psa: baseline}
+                - {name: tuppr, namespace: system-upgrade, repoURL: ghcr.io/home-operations/charts, chart: tuppr, version: "0.5.16", wave: "2", trust: "false", psa: baseline}
+                - {name: crossplane-providers, namespace: crossplane-system, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: crossplane, trust: "false", wave: "2", psa: baseline}
+                - {name: monitoring, namespace: observability, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: monitoring, trust: "false", wave: "2", psa: privileged}
+                - {name: velero, namespace: velero, repoURL: "https://vmware-tanzu.github.io/helm-charts", chart: velero, version: "12.2.6", wave: "2", trust: "true", psa: baseline}
+                # Wave 3: resources whose CRDs and backends arrive in wave 2 (Crossplane provider, tuppr)
+                - {name: object-storage, namespace: crossplane-system, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: storage, trust: "false", wave: "3", psa: baseline}
+                - {name: upgrades, namespace: system-upgrade, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: upgrades, trust: "false", wave: "3", psa: baseline}
+          # The in-cluster Secret `iac` writes, labelled `homelab.internal/artifact-keeper` = `pending` | `ready`.
+          - clusters:
+              selector:
+                matchExpressions:
+                  - {key: homelab.internal/artifact-keeper, operator: In, values: [pending, ready]}
   template:
     metadata:
       name: "{{ .name }}"
@@ -105,11 +119,24 @@ spec:
           - CreateNamespace=true
           - ServerSideApply=true
           - SkipDryRunOnMissingResource=true
+  # Artifact Keeper keys (`iac/artifactkeeper.go`): Helm remote `helm-` + host and path with `.`/`/` as `-`;
+  # OCI registries map onto the image remotes Talos mirrors through (`registryRemotes` in `iac/cluster.go`).
   templatePatch: |
+    {{- $mirror := eq (index .metadata.labels "homelab.internal/artifact-keeper") "ready" }}
+    {{- $repoURL := .repoURL }}
+    {{- if and $mirror (hasKey . "chart") }}
+    {{-   if hasPrefix "https://" .repoURL }}
+    {{-     $repoURL = printf "https://artifacts.homelab.internal/helm/helm-%s" (.repoURL | trimPrefix "https://" | replace "." "-" | replace "/" "-") }}
+    {{-   else }}
+    {{-     $host := index (splitList "/" .repoURL) 0 }}
+    {{-     $remote := get (dict "ghcr.io" "ghcr-remote" "registry.dagger.io" "dagger-remote" "quay.io" "quay-remote" "docker.io" "docker-remote") $host }}
+    {{-     $repoURL = printf "artifacts.homelab.internal/%s%s" $remote (.repoURL | trimPrefix $host) }}
+    {{-   end }}
+    {{- end }}
     spec:
       sources:
       {{- if hasKey . "chart" }}
-        - repoURL: {{ .repoURL }}
+        - repoURL: {{ $repoURL }}
           chart: {{ .chart }}
           targetRevision: {{ .version | quote }}
           helm:

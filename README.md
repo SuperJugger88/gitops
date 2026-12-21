@@ -16,11 +16,15 @@ Desired state of everything running in the Kubernetes cluster, reconciled by Arg
 - `manifests/` — `ClusterSecretStore` (`openbao`), internal PKI `ClusterIssuer` + `Bundle`, Cilium `Gateway` +
   `HTTPRoute`s + L2 announcements, CloudNativePG `platform-pg` with Barman Cloud backups, `ExternalSecret`s,
   `apps-dev`/`apps-stage`/`apps-prod` namespaces (`restricted`, default-deny `CiliumNetworkPolicy`: own namespace,
-  DNS, Gateway and metrics only; apps ship their other flows), OpenBao Raft snapshot `CronJob`.
-- `crossplane/` — Crossplane S3 provider; `storage/` — RustFS buckets (`cnpg-backups`, `velero`, `openbao-snapshots`)
-  managed through it, never deleted by a prune.
+  DNS, Gateway and metrics only; apps ship their other flows), OpenBao Raft snapshot `CronJob`, weekly restore
+  drills (`restore-drills.yaml`: the latest OpenBao snapshot into a throwaway OpenBao that must auto-unseal, and
+  `platform-pg` recovered into a throwaway CNPG cluster that must become Ready).
+- `crossplane/` — Crossplane S3 provider; `storage/` — RustFS buckets (`cnpg-backups`, `velero`, `openbao-snapshots`,
+  `artifact-keeper`) managed through it, never deleted by a prune. Each writer reads its own RustFS user from
+  OpenBao `storage/<user>` (`iac`), never the root keys.
 - `monitoring/` — VictoriaMetrics scrape targets (including the seal OpenBao outside the cluster, through the
-  `openbao/openbao-seal` Service from `iac`) and `VMRule` alerts (backups, OpenBao and seal host, certificate expiry).
+  `openbao/openbao-seal` Service from `iac`) and `VMRule` alerts (backups, restore drills, OpenBao and seal host,
+  certificate expiry).
 - `upgrades/` — desired Talos and Kubernetes versions, rolled out node by node by tuppr.
 - `values/<app>/values.yaml` — minimal Helm values per chart; upstream defaults stay untouched.
 - `policies/` — Kyverno policies: no `latest` tags, requests/limits in `apps-*`, offline Cosign signatures
