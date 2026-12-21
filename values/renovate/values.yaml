@@ -1,7 +1,8 @@
 cronjob:
   schedule: "0 * * * *"
 
-# RENOVATE_PLATFORM, RENOVATE_ENDPOINT, RENOVATE_TOKEN, RENOVATE_AUTODISCOVER_FILTER and, when air-gapped,
+# RENOVATE_PLATFORM, RENOVATE_ENDPOINT, RENOVATE_TOKEN, RENOVATE_AUTODISCOVER_FILTER (`SuperJugger88/*`, so
+# homelab is included and its submodule pins follow every segment's main) and, when air-gapped,
 # HTTPS_PROXY / RENOVATE_HOST_RULES; synced from OpenBao by External Secrets.
 existingSecret: renovate-env
 
@@ -131,6 +132,14 @@ renovate:
       ],
 
       packageRules: [
+        {
+          description: "homelab pins: every segment already passed its own required checks on main, so its pin merges itself",
+          matchManagers: ["git-submodules"],
+          automerge: true,
+          automergeType: "pr",
+          platformAutomerge: true,
+          schedule: ["at any time"],
+        },
         {
           description: "CLI, engine image, engine chart and module engineVersion move together; betas included while on 1.0 beta",
           matchDepNames: ["dagger/dagger", "registry.dagger.io/engine", "registry.dagger.io/dagger-helm"],

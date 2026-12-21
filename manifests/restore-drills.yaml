@@ -1,0 +1,271 @@
+# Weekly restore drills: each restores the latest backup from RustFS into a throwaway instance and checks
+# its data; a failed Job fires `RestoreDrillFailed` (monitoring/alerts.yaml).
+#
+# OpenBao: the newest Raft snapshot goes into a single-node OpenBao that auto-unseals through the same
+# transit seal as production; the snapshot's keyring decrypts only with that key, so "unsealed" proves the
+# backup restores.
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: openbao-restore-drill
+  namespace: openbao
+spec:
+  schedule: "0 4 * * 0"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 1800
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: snapshot
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
+            - name: seal
+              secret:
+                secretName: openbao-seal
+                items:
+                  - key: seal.hcl
+                    path: seal.hcl
+                  - key: ca.crt
+                    path: ca.crt
+          initContainers:
+            - name: download
+              image: rclone/rclone:1.76.1
+              command: [sh, -ec]
+              args:
+                - |
+                  latest="$(rclone lsf rustfs:openbao-snapshots | sort | tail -n 1)"
+                  test -n "$latest"
+                  rclone copyto "rustfs:openbao-snapshots/$latest" /snapshot/openbao.snap
+                  echo "restoring $latest"
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: RCLONE_CONFIG_RUSTFS_TYPE
+                  value: s3
+                - name: RCLONE_CONFIG_RUSTFS_PROVIDER
+                  value: Other
+                - name: RCLONE_CONFIG_RUSTFS_ENDPOINT
+                  value: http://rustfs-svc.rustfs.svc.cluster.local:9000
+                - name: RCLONE_CONFIG_RUSTFS_ACCESS_KEY_ID
+                  valueFrom:
+                    secretKeyRef:
+                      name: openbao-s3
+                      key: RUSTFS_ACCESS_KEY
+                - name: RCLONE_CONFIG_RUSTFS_SECRET_ACCESS_KEY
+                  valueFrom:
+                    secretKeyRef:
+                      name: openbao-s3
+                      key: RUSTFS_SECRET_KEY
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: snapshot
+                  mountPath: /snapshot
+          containers:
+            - name: restore
+              image: quay.io/openbao/openbao:2.7.4
+              command: [sh, -ec]
+              args:
+                - |
+                  mkdir -p /tmp/raft
+                  cat > /tmp/drill.hcl <<EOF
+                  storage "raft" {
+                    path    = "/tmp/raft"
+                    node_id = "restore-drill"
+                  }
+                  listener "tcp" {
+                    address     = "127.0.0.1:8200"
+                    tls_disable = true
+                  }
+                  api_addr      = "http://127.0.0.1:8200"
+                  cluster_addr  = "http://127.0.0.1:8201"
+                  disable_mlock = true
+                  EOF
+                  bao server -config=/tmp/drill.hcl -config=/openbao/seal/seal.hcl > /tmp/server.log 2>&1 &
+                  export BAO_ADDR=http://127.0.0.1:8200
+                  for _ in $(seq 60); do
+                    rc=0; bao status > /dev/null 2>&1 || rc=$?
+                    [ "$rc" -ne 1 ] && break
+                    sleep 1
+                  done
+                  ROOT="$(bao operator init -recovery-shares=1 -recovery-threshold=1 -format=json | sed -n 's/.*"root_token": *"\([^"]*\)".*/\1/p')"
+                  for _ in $(seq 60); do BAO_TOKEN="$ROOT" bao read -format=json sys/leader 2>/dev/null | grep -q '"is_self": true' && break; sleep 1; done
+                  BAO_TOKEN="$ROOT" bao operator raft snapshot restore -force /snapshot/openbao.snap
+                  sleep 5
+                  for _ in $(seq 60); do
+                    if bao status -format=json | grep -q '"sealed": false'; then echo "restore drill: snapshot restored and unsealed"; exit 0; fi
+                    sleep 2
+                  done
+                  cat /tmp/server.log
+                  echo "restore drill: restored OpenBao stayed sealed" >&2
+                  exit 1
+              env:
+                - name: HOME
+                  value: /tmp
+                # The periodic transit token of production; it may only encrypt/decrypt with the unseal key.
+                - name: BAO_TOKEN
+                  valueFrom:
+                    secretKeyRef:
+                      name: openbao-seal
+                      key: token
+              resources:
+                requests:
+                  cpu: 100m
+                  memory: 256Mi
+                limits:
+                  memory: 1Gi
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: snapshot
+                  mountPath: /snapshot
+                  readOnly: true
+                - name: seal
+                  mountPath: /openbao/seal
+                  readOnly: true
+---
+# PostgreSQL: a throwaway CNPG cluster recovers `platform-pg` from its Barman base backup and WAL in
+# RustFS (no WAL archiving of its own), the drill waits for it to become Ready (base backup restored, WAL replayed), then deletes it.
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: postgres-restore-drill
+  namespace: database
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: postgres-restore-drill
+  namespace: database
+rules:
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    resourceNames: [restore-drill]
+    verbs: [get, delete, watch, list]
+  - apiGroups: [postgresql.cnpg.io]
+    resources: [clusters]
+    verbs: [create]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: postgres-restore-drill
+  namespace: database
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: postgres-restore-drill
+subjects:
+  - kind: ServiceAccount
+    name: postgres-restore-drill
+    namespace: database
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: postgres-restore-drill
+  namespace: database
+data:
+  cluster.yaml: |
+    apiVersion: postgresql.cnpg.io/v1
+    kind: Cluster
+    metadata:
+      name: restore-drill
+      namespace: database
+    spec:
+      instances: 1
+      imageName: ghcr.io/cloudnative-pg/postgresql:17.5
+      storage:
+        size: 20Gi
+      bootstrap:
+        recovery:
+          source: origin
+      externalClusters:
+        - name: origin
+          plugin:
+            name: barman-cloud.cloudnative-pg.io
+            parameters:
+              barmanObjectName: rustfs
+              serverName: platform-pg
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: postgres-restore-drill
+  namespace: database
+spec:
+  schedule: "0 5 * * 0"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 5400
+      template:
+        spec:
+          serviceAccountName: postgres-restore-drill
+          restartPolicy: Never
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          volumes:
+            - name: tmp
+              emptyDir: {}
+            - name: drill
+              configMap:
+                name: postgres-restore-drill
+          containers:
+            - name: drill
+              image: registry.k8s.io/kubectl:v1.37.1
+              command: [sh, -ec]
+              args:
+                - |
+                  trap 'kubectl delete cluster/restore-drill --ignore-not-found --wait=false' EXIT
+                  kubectl delete cluster/restore-drill --ignore-not-found --wait=true
+                  kubectl create -f /drill/cluster.yaml
+                  kubectl wait cluster/restore-drill --for=condition=Ready --timeout=80m
+                  echo "restore drill: platform-pg recovered from the base backup and WAL, Postgres is ready"
+              env:
+                - name: HOME
+                  value: /tmp
+              resources:
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext:
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: tmp
+                  mountPath: /tmp
+                - name: drill
+                  mountPath: /drill
+                  readOnly: true
