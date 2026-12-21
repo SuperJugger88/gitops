@@ -19,7 +19,7 @@ spec:
           aws_secret_access_key = {{ .RUSTFS_SECRET_KEY }}
   dataFrom:
     - extract:
-        # Creates and configures buckets; denied object access and bucket deletion (`iac/storage.go`).
+        # Creates and configures buckets; denied object access and bucket deletion (`iac/internal/storage`).
         key: storage/crossplane
 ---
 apiVersion: aws.m.upbound.io/v1beta1
@@ -88,6 +88,20 @@ apiVersion: s3.aws.m.upbound.io/v1beta1
 kind: Bucket
 metadata:
   name: openbao-snapshots
+  namespace: crossplane-system
+spec:
+  managementPolicies: [Observe, Create, Update, LateInitialize]
+  forProvider:
+    region: us-east-1
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: rustfs
+---
+# Written by the GitLab host (`provision` role `gitlab`, `gitlab-backup`), outside the cluster.
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: gitlab-backups
   namespace: crossplane-system
 spec:
   managementPolicies: [Observe, Create, Update, LateInitialize]

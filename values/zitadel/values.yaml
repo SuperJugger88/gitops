@@ -1,4 +1,4 @@
-# Central OIDC + SAML v2 IdP. OIDC/SAML clients are managed by Pulumi (`iac/sso.go`)
+# Central OIDC + SAML v2 IdP. OIDC/SAML clients are managed by Pulumi (`iac/internal/sso`)
 # and written straight into OpenBao (`secret/sso/*`) for External Secrets.
 replicaCount: 2
 

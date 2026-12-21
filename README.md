@@ -37,7 +37,7 @@ Desired state of everything running in the Kubernetes cluster, reconciled by Arg
 - `values/<app>/values.yaml` — minimal Helm values per chart; upstream defaults stay untouched.
 - `policies/` — Kyverno policies: no `latest` tags, requests/limits in `apps-*`, offline Cosign signatures
   (public half of the OpenBao transit key `homelab-cosign`, read from the ConfigMap `kyverno/homelab-cosign` that `iac` writes; no Rekor/Fulcio) on
-  `ghcr.io/superjugger88/*` images.
+  `ghcr.io/superjugger88/*` and `artifacts.homelab.internal/docker-local/*` images.
 - `tests/policies/` — `kyverno-test.yaml` suites and fixture Pods (kept outside `policies/`).
 
 ## Stack by Sync Wave
@@ -49,8 +49,8 @@ Desired state of everything running in the Kubernetes cluster, reconciled by Arg
 | `-2` | `trust-manager`, `openbao`, `external-secrets`, `kyverno`, `plugin-barman-cloud` | Internal CA bundle, auto-unsealed Raft HA secrets & PKI, ESO, policy engine, PostgreSQL backup plugin |
 | `-1` | `platform-manifests`, `kyverno-policies` | Secret store, Gateway, `platform-pg`, `ExternalSecret`s, workload namespaces, snapshot job, policies |
 | `0` | `rustfs`, `zitadel`, `artifact-keeper`, `argo-cd` | S3 object store, OIDC/SAML SSO, proxy cache/registry, self-managed Argo CD |
-| `1` | `victoria-metrics`, `victoria-logs`, `victoria-traces`, `opentelemetry-operator`, `opentelemetry-collector`, `vector`, `robusta`, `tetragon`, `external-dns`, `arc-controller`, `argo-rollouts`, `crossplane`, `keda` | Observability, eBPF runtime security, Gateway DNS sync to Knot (`provision`), runner controller, progressive delivery, platform API, event-driven pod autoscaling |
-| `2` | `dagger-engine`, `arc-<repository>` (four ARC scale sets), `renovate`, `kargo`, `backstage`, `tuppr`, `crossplane-providers`, `monitoring`, `dashboards`, `velero` | CI engine and runners, dependency bot, promotion, IDP portal, upgrade controller, S3 provider, alerts, cluster backups |
+| `1` | `victoria-metrics`, `victoria-logs`, `victoria-traces`, `opentelemetry-operator`, `opentelemetry-collector`, `vector`, `robusta`, `tetragon`, `external-dns`, `argo-rollouts`, `crossplane`, `keda` | Observability, eBPF runtime security, Gateway DNS sync to Knot (`provision`), progressive delivery, platform API, event-driven pod autoscaling |
+| `2` | `dagger-engine`, `gitlab-runner`, `renovate`, `kargo`, `backstage`, `tuppr`, `crossplane-providers`, `monitoring`, `dashboards`, `velero` | CI engine and GitLab runner, dependency bot, promotion, IDP portal, upgrade controller, S3 provider, alerts, cluster backups |
 | `3` | `object-storage`, `upgrades` | RustFS buckets, Talos/Kubernetes target versions |
 
 ## Add a team app

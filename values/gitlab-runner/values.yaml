@@ -1,0 +1,69 @@
+# Group runner of the self-hosted GitLab (`provision` role `gitlab`), Kubernetes executor: one pod per job in the
+# Dagger engine image, talking to the in-cluster `dagger-engine` (DAGGER_ENGINE, a GitLab group variable set by
+# `iac`), so jobs need no DinD, no privileges and share the engine's warm cache.
+gitlabUrl: https://gitlab.homelab.internal/
+concurrent: 16
+checkInterval: 3
+
+runners:
+  # runner-token from `iac` (internal/gitlab) through OpenBao `ci/gitlab-runner`.
+  secret: gitlab-runner-token
+  executor: kubernetes
+  config: |
+    [[runners]]
+      [runners.kubernetes]
+        namespace = "{{ .Release.Namespace }}"
+        # Jobs pick their image (`ci-flow` component input); this only covers jobs that set none.
+        image = "registry.dagger.io/engine:v1.0.0-beta.33"
+        cpu_request = "100m"
+        memory_request = "256Mi"
+        memory_limit = "2Gi"
+        helper_cpu_request = "50m"
+        helper_memory_request = "64Mi"
+        helper_memory_limit = "256Mi"
+
+# Trust the internal CA for GitLab's TLS: `register` reads it from the environment and writes `tls-ca-file`
+# into config.toml; the runner passes it on to every job as CI_SERVER_TLS_CA_FILE.
+extraEnv:
+  CI_SERVER_TLS_CA_FILE: /etc/ssl/homelab/ca.crt
+volumes:
+  - name: internal-ca
+    configMap:
+      name: internal-ca
+volumeMounts:
+  - name: internal-ca
+    mountPath: /etc/ssl/homelab
+    readOnly: true
+
+rbac:
+  create: true
+  # What the Kubernetes executor needs for job pods; the chart's default is every core resource.
+  rules:
+    - resources: [events]
+      verbs: [list, watch]
+    - resources: [pods]
+      verbs: [create, delete, get, list, watch]
+    - resources: [pods/attach, pods/exec]
+      verbs: [create, delete, get, patch]
+    - resources: [pods/log]
+      verbs: [get, list]
+    - resources: [secrets]
+      verbs: [create, delete, get, update]
+    - resources: [serviceaccounts]
+      verbs: [get]
+    - resources: [services]
+      verbs: [create, get]
+serviceAccount:
+  create: true
+
+metrics:
+  enabled: true
+  prometheusAnnotations:
+    enabled: false
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi

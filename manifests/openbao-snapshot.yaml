@@ -1,5 +1,5 @@
 # Nightly OpenBao Raft snapshot to RustFS `openbao-snapshots`, kept 30 days. The `openbao-snapshot`
-# Kubernetes auth role and its `sys/storage/raft/snapshot` policy are managed by `iac/openbao.go`.
+# Kubernetes auth role and its `sys/storage/raft/snapshot` policy are managed by `iac/internal/openbao`.
 apiVersion: v1
 kind: ServiceAccount
 metadata:

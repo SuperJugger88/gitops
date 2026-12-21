@@ -18,6 +18,8 @@ spec:
         resources: [pods]
   matchImageReferences:
     - glob: ghcr.io/superjugger88/*
+    # Images GitLab CI publishes to Artifact Keeper's hosted registry.
+    - glob: artifacts.homelab.internal/docker-local/*
   variables:
     - name: publicKey
       expression: resource.Get("v1", "configmaps", "kyverno", "homelab-cosign").data["cosign.pub"]
@@ -32,4 +34,4 @@ spec:
   validations:
     - expression: >-
         images.containers.map(image, verifyImageSignatures(image, [attestors.homelab])).all(e, e > 0)
-      message: Images from ghcr.io/superjugger88 must carry a Cosign signature from the homelab key.
+      message: Images published by the homelab must carry a Cosign signature from the homelab key.

@@ -67,18 +67,13 @@ spec:
                 - {name: robusta, namespace: observability, repoURL: "https://robusta-charts.storage.googleapis.com", chart: robusta, version: "0.57.0", wave: "1", trust: "false", psa: privileged}
                 - {name: tetragon, namespace: kube-system, repoURL: "https://helm.cilium.io", chart: tetragon, version: "1.8.0", wave: "1", trust: "false", psa: privileged}
                 - {name: external-dns, namespace: kube-system, repoURL: "https://kubernetes-sigs.github.io/external-dns", chart: external-dns, version: "1.24.0", wave: "1", trust: "false", psa: privileged}
-                - {name: arc-controller, namespace: arc-systems, repoURL: ghcr.io/actions/actions-runner-controller-charts, chart: gha-runner-scale-set-controller, version: "0.15.1", wave: "1", trust: "false", psa: baseline}
                 - {name: argo-rollouts, namespace: argo-rollouts, repoURL: "https://argoproj.github.io/argo-helm", chart: argo-rollouts, version: "2.44.2", wave: "1", trust: "false", psa: baseline}
                 - {name: crossplane, namespace: crossplane-system, repoURL: "https://charts.crossplane.io/stable", chart: crossplane, version: "2.5.0", wave: "1", trust: "false", psa: baseline}
-                # Wave 2: Dagger CI engine, ARC runners, Renovate, Kargo promotion, Backstage IDP, tuppr Talos/Kubernetes upgrades,
+                # Wave 2: Dagger CI engine, GitLab runner, Renovate, Kargo promotion, Backstage IDP, tuppr Talos/Kubernetes upgrades,
                 # Crossplane S3 provider, scrape targets and alerts, Velero S3 backups -> RustFS
                 - {name: dagger-engine, namespace: dagger, repoURL: registry.dagger.io, chart: dagger-helm, version: 1.0.0-beta.33, wave: "2", trust: "true", psa: privileged}
-                # ARC registers scale sets per repository (personal accounts have no organization level): one release per
-                # repository, all sharing `values/arc-runners` and the runner label `homelab-dagger` (DAGGER_RUNS_ON in iac).
-                - {name: arc-ci-flow, values: arc-runners, githubRepo: ci-flow, namespace: arc-runners, repoURL: ghcr.io/actions/actions-runner-controller-charts, chart: gha-runner-scale-set, version: "0.15.1", wave: "2", trust: "true", psa: baseline}
-                - {name: arc-gitops, values: arc-runners, githubRepo: gitops, namespace: arc-runners, repoURL: ghcr.io/actions/actions-runner-controller-charts, chart: gha-runner-scale-set, version: "0.15.1", wave: "2", trust: "true", psa: baseline}
-                - {name: arc-iac, values: arc-runners, githubRepo: iac, namespace: arc-runners, repoURL: ghcr.io/actions/actions-runner-controller-charts, chart: gha-runner-scale-set, version: "0.15.1", wave: "2", trust: "true", psa: baseline}
-                - {name: arc-provision, values: arc-runners, githubRepo: provision, namespace: arc-runners, repoURL: ghcr.io/actions/actions-runner-controller-charts, chart: gha-runner-scale-set, version: "0.15.1", wave: "2", trust: "true", psa: baseline}
+                # Runner of the self-hosted GitLab (`provision` role `gitlab`); its token comes from `iac`.
+                - {name: gitlab-runner, namespace: gitlab-runner, repoURL: "https://charts.gitlab.io", chart: gitlab-runner, version: "0.96.0", wave: "2", trust: "true", psa: baseline}
                 - {name: renovate, namespace: renovate, repoURL: ghcr.io/renovatebot/charts, chart: renovate, version: "47.39.5", wave: "2", trust: "true", psa: baseline}
                 - {name: kargo, namespace: kargo, repoURL: ghcr.io/akuity/kargo-charts, chart: kargo, version: "1.12.10", wave: "2", trust: "false", psa: baseline}
                 - {name: backstage, namespace: backstage, repoURL: ghcr.io/backstage/charts, chart: backstage, version: "2.13.0", wave: "2", trust: "false", psa: baseline}
@@ -126,8 +121,8 @@ spec:
           - CreateNamespace=true
           - ServerSideApply=true
           - SkipDryRunOnMissingResource=true
-  # Artifact Keeper keys (`iac/artifactkeeper.go`): Helm remote `helm-` + host and path with `.`/`/` as `-`;
-  # OCI registries map onto the image remotes Talos mirrors through (`registryRemotes` in `iac/cluster.go`).
+  # Artifact Keeper keys (`iac/internal/artifactkeeper`): Helm remote `helm-` + host and path with `.`/`/` as `-`;
+  # OCI registries map onto the image remotes Talos mirrors through (`iac/internal/mirrors`).
   templatePatch: |
     {{- $mirror := eq (index .metadata.labels "homelab.internal/artifact-keeper") "ready" }}
     {{- $repoURL := .repoURL }}
@@ -149,11 +144,6 @@ spec:
           helm:
             valueFiles:
               - $values/values/{{ get . "values" | default .name }}/values.yaml
-          {{- if hasKey . "githubRepo" }}
-            parameters:
-              - name: githubConfigUrl
-                value: https://github.com/superjugger88/{{ .githubRepo }}
-          {{- end }}
         - repoURL: https://github.com/superjugger88/gitops.git
           targetRevision: main
           ref: values
