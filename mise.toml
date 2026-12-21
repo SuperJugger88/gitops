@@ -1,5 +1,6 @@
 # Team toolchain for this repository; end environments get theirs from provision/environments (Flox).
 [tools]
+node = "26.15.1" # runtime of npm:renovate
 argocd = "3.6.7"
 "github:akuity/kargo" = "1.12.10"
 helm = "4.3.3"
@@ -7,7 +8,8 @@ kubectl = "1.38.0"
 kyverno = "1.20.0"
 crossplane = "2.5.1"
 openbao = "2.7.4"
-"npm:renovate" = "45.44.5"
+# libzip 3.2.2 was published by hand (arcanis) without provenance; reviewed: same release commit as the repo, runtime diff is 3 parentPath lines.
+"npm:renovate" = { version = "45.44.5", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
 
 # Dagger 1.0 beta for `dagger check` (ci-flow preset); betas ship to dl.dagger.io, not GitHub Releases.
 [tools."http:dagger"]
