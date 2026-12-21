@@ -1,0 +1,49 @@
+# `default` only lets the root `homelab` Application (owned by `iac`) apply this directory.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: default
+  namespace: argocd
+spec:
+  sourceRepos:
+    - https://github.com/superjugger88/gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: argocd
+---
+# Platform components install CRDs, webhooks and node agents, so this project is cluster-admin by design;
+# only `appsets/platform.yaml` uses it.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: platform
+  namespace: argocd
+spec:
+  description: Cluster platform from `appsets/platform.yaml`
+  sourceRepos: ["*"]
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: "*"
+  clusterResourceWhitelist:
+    - group: "*"
+      kind: "*"
+---
+# Team workloads: only this repository, only `apps-*` namespaces, no cluster-scoped resources,
+# and no quota or limit changes in the namespaces they land in.
+apiVersion: argoproj.io/v1alpha1
+kind: AppProject
+metadata:
+  name: apps
+  namespace: argocd
+spec:
+  description: Kargo-promoted workloads from `apps/<app>/stages/<stage>`
+  sourceRepos:
+    - https://github.com/superjugger88/gitops.git
+  destinations:
+    - server: https://kubernetes.default.svc
+      namespace: apps-*
+  namespaceResourceBlacklist:
+    - group: ""
+      kind: ResourceQuota
+    - group: ""
+      kind: LimitRange

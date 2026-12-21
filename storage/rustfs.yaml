@@ -1,0 +1,84 @@
+# Buckets on RustFS, managed by Crossplane through its S3-compatible API.
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: rustfs-aws-credentials
+  namespace: crossplane-system
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: rustfs-aws-credentials
+    template:
+      data:
+        credentials: |
+          [default]
+          aws_access_key_id = {{ .RUSTFS_ACCESS_KEY }}
+          aws_secret_access_key = {{ .RUSTFS_SECRET_KEY }}
+  dataFrom:
+    - extract:
+        key: storage/rustfs
+---
+apiVersion: aws.m.upbound.io/v1beta1
+kind: ClusterProviderConfig
+metadata:
+  name: rustfs
+spec:
+  credentials:
+    source: Secret
+    secretRef:
+      namespace: crossplane-system
+      name: rustfs-aws-credentials
+      key: credentials
+  endpoint:
+    hostnameImmutable: true
+    url:
+      type: Static
+      static: http://rustfs-svc.rustfs.svc.cluster.local:9000
+  s3_use_path_style: true
+  skip_credentials_validation: true
+  skip_metadata_api_check: true
+  skip_region_validation: true
+  skip_requesting_account_id: true
+---
+# No `Delete` management policy: pruning a manifest here never deletes a bucket full of backups.
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: cnpg-backups
+  namespace: crossplane-system
+spec:
+  managementPolicies: [Observe, Create, Update, LateInitialize]
+  forProvider:
+    region: us-east-1
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: rustfs
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: velero
+  namespace: crossplane-system
+spec:
+  managementPolicies: [Observe, Create, Update, LateInitialize]
+  forProvider:
+    region: us-east-1
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: rustfs
+---
+apiVersion: s3.aws.m.upbound.io/v1beta1
+kind: Bucket
+metadata:
+  name: openbao-snapshots
+  namespace: crossplane-system
+spec:
+  managementPolicies: [Observe, Create, Update, LateInitialize]
+  forProvider:
+    region: us-east-1
+  providerConfigRef:
+    kind: ClusterProviderConfig
+    name: rustfs

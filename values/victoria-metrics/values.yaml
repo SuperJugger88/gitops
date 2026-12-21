@@ -25,6 +25,10 @@ alertmanager:
 
 grafana:
   enabled: true
+  sidecar:
+    dashboards:
+      # Charts ship dashboards as ConfigMaps in their own namespaces (e.g. CloudNativePG).
+      searchNamespace: ALL
   envFromSecret: grafana-oidc-secret
   grafana.ini:
     server:

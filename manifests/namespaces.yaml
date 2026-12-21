@@ -1,0 +1,28 @@
+# Kargo promotion targets for team workloads (`appsets/apps.yaml`): Pod Security `restricted`,
+# Kyverno workload policies (`homelab.internal/workloads`) and the internal CA bundle.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apps-dev
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    homelab.internal/workloads: "true"
+    homelab.internal/trust-bundle: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apps-stage
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    homelab.internal/workloads: "true"
+    homelab.internal/trust-bundle: "true"
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: apps-prod
+  labels:
+    pod-security.kubernetes.io/enforce: restricted
+    homelab.internal/workloads: "true"
+    homelab.internal/trust-bundle: "true"

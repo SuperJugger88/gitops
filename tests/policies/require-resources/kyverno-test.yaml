@@ -1,0 +1,20 @@
+apiVersion: cli.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: require-resources
+policies:
+  - ../../../policies/require-resources.yaml
+resources:
+  - resources.yaml
+variables: values.yaml
+results:
+  - policy: require-resources
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [apps-dev/sized]
+    result: pass
+  - policy: require-resources
+    isValidatingPolicy: true
+    kind: Pod
+    resources: [apps-dev/no-limits, apps-dev/no-resources]
+    result: fail

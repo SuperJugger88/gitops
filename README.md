@@ -1,32 +1,50 @@
 # gitops
 
-Desired state of everything running in the Kubernetes cluster, reconciled by Argo CD from a single
-bootstrap `Application` ([`manifests/root-app.yaml`](manifests/root-app.yaml)) into progressive-sync `ApplicationSet`s.
+Desired state of everything running in the Kubernetes cluster, reconciled by Argo CD. The root `homelab`
+`Application` is created and owned by [`iac`](https://github.com/superjugger88/iac) and syncs `appsets/`.
 
 ## Layout
 
-- `appsets/platform.yaml` — one `ApplicationSet` for every component (30 Helm releases plus the Gateway API CRDs,
-  `manifests/` and `policies/`), ordered by a single `RollingSync` from wave `-4` to `2`.
-- `manifests/` — bootstrap `root-app.yaml`, `ClusterSecretStore` (`openbao`), internal PKI `ClusterIssuer` + `Bundle`,
-  Cilium `Gateway` + `HTTPRoute`s (`gateway.yaml`, zero `ingress-nginx`), shared CloudNativePG (`platform-pg`), `ExternalSecret`s.
+- `appsets/platform.yaml` — one `ApplicationSet` for every platform component (32 Helm releases plus the
+  manifest directories below), ordered by a single `RollingSync` from wave `-4` to `3`. Each element sets its
+  namespace's Pod Security level (`psa`): Talos enforces `baseline` cluster-wide, node agents and the Dagger
+  engine need `privileged`.
+- `appsets/apps.yaml` — team workloads: one `Application` per `apps/<app>/stages/<stage>/` directory, deployed to
+  `apps-<stage>` and promoted between stages by Kargo (project `<app>`).
+- `appsets/projects.yaml` — Argo CD `AppProject`s: `default` (root app only), `platform` (cluster-admin by design),
+  `apps` (this repository, `apps-*` namespaces, no cluster-scoped resources).
+- `manifests/` — `ClusterSecretStore` (`openbao`), internal PKI `ClusterIssuer` + `Bundle`, Cilium `Gateway` +
+  `HTTPRoute`s + L2 announcements, CloudNativePG `platform-pg` with Barman Cloud backups, `ExternalSecret`s,
+  `apps-dev`/`apps-stage`/`apps-prod` namespaces (`restricted`), OpenBao Raft snapshot `CronJob`.
+- `crossplane/` — Crossplane S3 provider; `storage/` — RustFS buckets (`cnpg-backups`, `velero`, `openbao-snapshots`)
+  managed through it, never deleted by a prune.
+- `monitoring/` — VictoriaMetrics scrape targets and `VMRule` alerts (backups, OpenBao seal, certificate expiry).
+- `upgrades/` — desired Talos and Kubernetes versions, rolled out node by node by tuppr.
 - `values/<app>/values.yaml` — minimal Helm values per chart; upstream defaults stay untouched.
-- `policies/` — cluster-wide Kyverno `ValidatingPolicy` manifests synced at wave `-1`.
+- `policies/` — Kyverno policies: no `latest` tags, requests/limits in `apps-*`, Cosign signatures on
+  `ghcr.io/superjugger88/*` images.
 - `tests/policies/` — `kyverno-test.yaml` suites and fixture Pods (kept outside `policies/`).
 
 ## Stack by Sync Wave
 
 | Wave | Components | Role |
 | --- | --- | --- |
-| `-4` | `gateway-api-crds` (`v1.7.1`) | Standard Kubernetes Gateway API CRDs (`Gateway`, `HTTPRoute`, `GRPCRoute`) before Cilium & cert-manager |
-| `-3` | `cilium`, `cert-manager`, `openebs`, `cloudnative-pg` | eBPF CNI + Gateway API + L2 LB + Hubble, TLS PKI (`enableGatewayAPI`), local NVMe StorageClass (`openebs-hostpath`), PostgreSQL 17 operator |
-| `-2` | `trust-manager`, `openbao`, `external-secrets`, `kyverno` | Internal CA bundle, Raft HA secrets & PKI, ESO CRDs, admission/background policy engine |
-| `-1` | `platform-manifests`, `kyverno-policies` | `ClusterSecretStore`, Cilium `Gateway` + `HTTPRoute`s, CNPG `platform-pg`, `ExternalSecret`s, active Kyverno policies |
-| `0` | `rustfs`, `zitadel`, `artifact-keeper`, `argo-cd` | Distributed erasure-coded S3 object store (Rust, OTLP-instrumented), OIDC/SAML SSO IdP, S3-backed universal proxy/registry, self-managed Argo CD |
-| `1` | `victoria-metrics`, `victoria-logs`, `victoria-traces`, `opentelemetry-operator`, `opentelemetry-collector`, `vector`, `robusta`, `tetragon`, `external-dns`, `arc-controller`, `argo-rollouts`, `crossplane` | Full OTel/Victoria observability + Robusta enrichment, eBPF runtime security, Gateway API DNS sync, runner controller, canary/blue-green delivery, platform API |
-| `2` | `dagger-engine`, `arc-runners`, `renovate`, `kargo`, `backstage`, `velero` | Shared CI engine, ephemeral GitHub runners, dependency bot, stage promotion, IDP portal, S3 disaster-recovery backups to RustFS |
+| `-4` | `gateway-api-crds` (`v1.7.1`) | Standard Kubernetes Gateway API CRDs before Cilium & cert-manager |
+| `-3` | `cilium`, `cert-manager`, `openebs`, `cloudnative-pg` | eBPF CNI + Gateway API + L2 LB + Hubble, TLS PKI, local NVMe StorageClass, PostgreSQL operator |
+| `-2` | `trust-manager`, `openbao`, `external-secrets`, `kyverno`, `plugin-barman-cloud` | Internal CA bundle, auto-unsealed Raft HA secrets & PKI, ESO, policy engine, PostgreSQL backup plugin |
+| `-1` | `platform-manifests`, `kyverno-policies` | Secret store, Gateway, `platform-pg`, `ExternalSecret`s, workload namespaces, snapshot job, policies |
+| `0` | `rustfs`, `zitadel`, `artifact-keeper`, `argo-cd` | S3 object store, OIDC/SAML SSO, proxy cache/registry, self-managed Argo CD |
+| `1` | `victoria-metrics`, `victoria-logs`, `victoria-traces`, `opentelemetry-operator`, `opentelemetry-collector`, `vector`, `robusta`, `tetragon`, `external-dns`, `arc-controller`, `argo-rollouts`, `crossplane` | Observability, eBPF runtime security, Gateway DNS sync to Knot (`provision`), runner controller, progressive delivery, platform API |
+| `2` | `dagger-engine`, `arc-runners`, `renovate`, `kargo`, `backstage`, `tuppr`, `crossplane-providers`, `monitoring`, `velero` | CI engine and runners, dependency bot, promotion, IDP portal, upgrade controller, S3 provider, alerts, cluster backups |
+| `3` | `object-storage`, `upgrades` | RustFS buckets, Talos/Kubernetes target versions |
+
+## Add a team app
+
+Put its manifests in `apps/<app>/stages/{dev,stage,prod}/` and create a Kargo `Project` `<app>` with a
+`Warehouse` and `Stage`s `dev` → `stage` → `prod`; Kargo then promotes and syncs `<app>-<stage>`.
 
 ## Verify
 
 ```sh
-dagger check --env ci   # kubeconform (appsets, manifests, policies), kyverno test, Trivy, zizmor, shellcheck
+dagger check --env ci   # kubeconform (appsets, manifests, policies, crossplane, storage, monitoring, upgrades), kyverno test, Trivy, zizmor, shellcheck
 ```

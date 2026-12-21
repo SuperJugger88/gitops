@@ -1,0 +1,19 @@
+# Desired Talos and Kubernetes versions; tuppr rolls nodes one by one (drain, upgrade, reboot, health check).
+# Renovate bumps both from the annotations below; keep them within Talos' supported upgrade path.
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: TalosUpgrade
+metadata:
+  name: cluster
+spec:
+  talos:
+    # renovate: datasource=docker depName=ghcr.io/siderolabs/installer
+    version: v1.14.8
+---
+apiVersion: tuppr.home-operations.com/v1alpha1
+kind: KubernetesUpgrade
+metadata:
+  name: kubernetes
+spec:
+  kubernetes:
+    # renovate: datasource=docker depName=ghcr.io/siderolabs/kubelet
+    version: v1.37.1

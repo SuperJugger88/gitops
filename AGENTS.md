@@ -1,9 +1,11 @@
 # AGENTS.md
 
-Desired Kubernetes cluster state, reconciled by Argo CD (`manifests/root-app.yaml` → `appsets/`).
+Desired Kubernetes cluster state, reconciled by Argo CD (root `homelab` Application, owned by `iac` → `appsets/`).
 
-- Workloads are declared through one Argo CD `ApplicationSet` (`appsets/platform.yaml`; add a list element, never a second set)
-  with progressive `RollingSync` waves and minimal Helm values in `values/<name>/values.yaml`.
+- Platform components are list elements of `appsets/platform.yaml` (one `RollingSync`, never a second platform set)
+  with minimal Helm values in `values/<name>/values.yaml`; every element sets `psa` for its namespace.
+  Team workloads live in `apps/<app>/stages/<stage>/` (`appsets/apps.yaml`, project `apps`), promoted by Kargo.
+- Resources whose CRDs come from a chart go in a later wave than that chart; a wave waits until the previous one is healthy.
   Do not add standalone `Application` files or retired `ingress-nginx` resources: north-south HTTP/gRPC traffic enters
   through Cilium Gateway API (`manifests/gateway.yaml` + Zitadel native `HTTPRoute`/`GRPCRoute`).
 - Stateful API configuration (Zitadel OIDC/SAML clients, OpenBao mounts/PKI/policies, GitHub variables)

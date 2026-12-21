@@ -1,2 +1,5 @@
 monitoring:
   podMonitorEnabled: false
+  # Dashboard ConfigMap picked up by Grafana's sidecar (searches all namespaces).
+  grafanaDashboard:
+    create: true

@@ -13,6 +13,12 @@ spec:
   imageName: ghcr.io/cloudnative-pg/postgresql:17.5
   storage:
     size: 20Gi
+  # Continuous WAL archiving + base backups to RustFS (point-in-time recovery) via the Barman Cloud plugin.
+  plugins:
+    - name: barman-cloud.cloudnative-pg.io
+      isWALArchiver: true
+      parameters:
+        barmanObjectName: rustfs
   bootstrap:
     initdb:
       database: zitadel
@@ -39,3 +45,37 @@ spec:
         login: true
         passwordSecret:
           name: pg-artifact-keeper-user
+---
+apiVersion: barmancloud.cnpg.io/v1
+kind: ObjectStore
+metadata:
+  name: rustfs
+  namespace: database
+spec:
+  retentionPolicy: 30d
+  configuration:
+    destinationPath: s3://cnpg-backups/
+    endpointURL: http://rustfs-svc.rustfs.svc.cluster.local:9000
+    s3Credentials:
+      accessKeyId:
+        name: cnpg-s3
+        key: RUSTFS_ACCESS_KEY
+      secretAccessKey:
+        name: cnpg-s3
+        key: RUSTFS_SECRET_KEY
+    wal:
+      compression: gzip
+---
+apiVersion: postgresql.cnpg.io/v1
+kind: ScheduledBackup
+metadata:
+  name: platform-pg-daily
+  namespace: database
+spec:
+  schedule: "0 0 2 * * *"
+  backupOwnerReference: self
+  cluster:
+    name: platform-pg
+  method: plugin
+  pluginConfiguration:
+    name: barman-cloud.cloudnative-pg.io

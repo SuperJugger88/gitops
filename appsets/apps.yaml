@@ -1,0 +1,35 @@
+# One Application per `apps/<app>/stages/<stage>` directory, deployed to `apps-<stage>`.
+# Kargo promotes between stages (Kargo project `<app>`, stage `<stage>`) and syncs these Applications,
+# so they carry no automated sync policy.
+apiVersion: argoproj.io/v1alpha1
+kind: ApplicationSet
+metadata:
+  name: apps
+  namespace: argocd
+spec:
+  goTemplate: true
+  goTemplateOptions: ["missingkey=error"]
+  generators:
+    - git:
+        repoURL: https://github.com/superjugger88/gitops.git
+        revision: main
+        directories:
+          - path: apps/*/stages/*
+  template:
+    metadata:
+      name: "{{ index .path.segments 1 }}-{{ .path.basename }}"
+      namespace: argocd
+      annotations:
+        kargo.akuity.io/authorized-stage: "{{ index .path.segments 1 }}:{{ .path.basename }}"
+    spec:
+      project: apps
+      destination:
+        server: https://kubernetes.default.svc
+        namespace: "apps-{{ .path.basename }}"
+      source:
+        repoURL: https://github.com/superjugger88/gitops.git
+        targetRevision: main
+        path: "{{ .path.path }}"
+      syncPolicy:
+        syncOptions:
+          - ServerSideApply=true

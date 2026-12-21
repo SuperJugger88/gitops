@@ -12,6 +12,15 @@ server:
   dataStorage:
     enabled: true
     size: 10Gi
+  # Static auto-unseal key, created by `iac` (`openbao-unseal-key`) before Argo CD installs this chart.
+  volumes:
+    - name: unseal-key
+      secret:
+        secretName: openbao-unseal-key
+  volumeMounts:
+    - name: unseal-key
+      mountPath: /openbao/unseal
+      readOnly: true
   ha:
     enabled: true
     replicas: 3
@@ -28,6 +37,11 @@ server:
           telemetry {
             unauthenticated_metrics_access = "true"
           }
+        }
+
+        seal "static" {
+          current_key_id = "homelab-1"
+          current_key = "file:///openbao/unseal/key"
         }
 
         storage "raft" {

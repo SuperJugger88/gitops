@@ -16,7 +16,7 @@ renovate:
       extends: ["config:recommended"],
 
       argocd: {
-        managerFilePatterns: ["/(^|/)(appsets|manifests/root-app)\\.ya?ml$/", "/(^|/)appsets/.+\\.ya?ml$/"],
+        managerFilePatterns: ["/(^|/)appsets/.+\\.ya?ml$/"],
       },
 
       kubernetes: {
@@ -29,6 +29,21 @@ renovate:
       },
 
       customManagers: [
+        {
+          customType: "regex",
+          description: "Versions annotated with `# renovate: datasource=... depName=...` (tuppr Talos/Kubernetes targets)",
+          managerFilePatterns: ["/(^|/)upgrades/.+\\.ya?ml$/"],
+          matchStrings: [
+            "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*version:\\s*(?<currentValue>\\S+)",
+          ],
+        },
+        {
+          customType: "regex",
+          description: "Crossplane provider packages",
+          managerFilePatterns: ["/(^|/)crossplane/.+\\.ya?ml$/"],
+          matchStrings: ["package:\\s*(?<depName>[a-z0-9.\\-/]+):(?<currentValue>v[\\w.\\-]+)"],
+          datasourceTemplate: "docker",
+        },
         {
           customType: "regex",
           description: "HTTP/HTTPS Helm chart versions in Argo CD ApplicationSet list generators",

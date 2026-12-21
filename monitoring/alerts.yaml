@@ -1,0 +1,58 @@
+# Homelab-specific alerts on top of the chart's default Kubernetes rules; VMAlertmanager routes them to Robusta.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: homelab
+  namespace: observability
+spec:
+  groups:
+    - name: backups
+      rules:
+        - alert: PostgresWalArchivingStalled
+          expr: cnpg_pg_stat_archiver_seconds_since_last_archival > 1800
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.pod }} has not archived WAL to RustFS for 30 minutes; point-in-time recovery is falling behind."
+        - alert: PostgresWalArchivingFailing
+          expr: increase(cnpg_pg_stat_archiver_failed_count[15m]) > 0
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.pod }} failed to archive WAL to RustFS."
+        - alert: VeleroBackupFailed
+          expr: velero_backup_last_status{schedule!=""} != 1
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Last Velero backup of schedule {{ $labels.schedule }} did not succeed."
+        - alert: VeleroBackupStale
+          expr: time() - velero_backup_last_successful_timestamp{schedule!=""} > 26 * 3600
+          labels:
+            severity: critical
+          annotations:
+            summary: "No successful Velero backup of schedule {{ $labels.schedule }} in 26 hours."
+        - alert: OpenBaoSnapshotFailed
+          expr: kube_job_status_failed{namespace="openbao", job_name=~"openbao-raft-snapshot-.*"} > 0
+          labels:
+            severity: critical
+          annotations:
+            summary: "OpenBao Raft snapshot job {{ $labels.job_name }} failed."
+    - name: platform
+      rules:
+        - alert: OpenBaoSealed
+          expr: vault_core_unsealed == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "OpenBao pod {{ $labels.pod }} is sealed; External Secrets and cert-manager cannot reach it."
+        - alert: CertificateExpiringSoon
+          expr: certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 86400
+          for: 1h
+          labels:
+            severity: warning
+          annotations:
+            summary: "Certificate {{ $labels.namespace }}/{{ $labels.name }} expires in under 14 days and has not renewed."
