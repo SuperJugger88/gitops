@@ -12,14 +12,26 @@ server:
   dataStorage:
     enabled: true
     size: 10Gi
-  # Static auto-unseal key, created by `iac` (`openbao-unseal-key`) before Argo CD installs this chart.
+  # Transit auto-unseal against the seal OpenBao outside the cluster (provision role `seal`).
+  # `openbao-seal` (the `seal "transit"` stanza, the seal host's CA and a periodic encrypt/decrypt-only
+  # token) is created by `iac` before Argo CD installs this chart; the unseal key never enters the cluster.
+  extraArgs: -config=/openbao/seal/seal.hcl
+  extraSecretEnvironmentVars:
+    - envName: BAO_TOKEN
+      secretName: openbao-seal
+      secretKey: token
   volumes:
-    - name: unseal-key
+    - name: seal
       secret:
-        secretName: openbao-unseal-key
+        secretName: openbao-seal
+        items:
+          - key: seal.hcl
+            path: seal.hcl
+          - key: ca.crt
+            path: ca.crt
   volumeMounts:
-    - name: unseal-key
-      mountPath: /openbao/unseal
+    - name: seal
+      mountPath: /openbao/seal
       readOnly: true
   ha:
     enabled: true
@@ -37,11 +49,6 @@ server:
           telemetry {
             unauthenticated_metrics_access = "true"
           }
-        }
-
-        seal "static" {
-          current_key_id = "homelab-1"
-          current_key = "file:///openbao/unseal/key"
         }
 
         storage "raft" {

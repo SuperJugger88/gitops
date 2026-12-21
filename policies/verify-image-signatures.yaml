@@ -1,0 +1,35 @@
+apiVersion: policies.kyverno.io/v1
+kind: ImageValidatingPolicy
+metadata:
+  name: verify-image-signatures
+  annotations:
+    policies.kyverno.io/description: >-
+      Images published by this organization run only with a Cosign signature from the homelab key (`ci-flow`
+      publish with COSIGN_KEY, distributed by `iac`). Signed offline: no Rekor, Fulcio or CT log, so verification
+      works air-gapped.
+spec:
+  validationActions: [Deny]
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE, UPDATE]
+        resources: [pods]
+  matchImageReferences:
+    - glob: ghcr.io/superjugger88/*
+  attestors:
+    - name: homelab
+      cosign:
+        key:
+          data: |
+            -----BEGIN PUBLIC KEY-----
+            MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEdAshK2DUU7gaISfFuswM8osWu91V
+            EH7K19L3MwID9iN6D9YRWSOQqQzRMRxTvKSkEEJcISQ6YIDtHQwycaiuiQ==
+            -----END PUBLIC KEY-----
+        ctlog:
+          insecureIgnoreTlog: true
+          insecureIgnoreSCT: true
+  validations:
+    - expression: >-
+        images.containers.map(image, verifyImageSignatures(image, [attestors.homelab])).all(e, e > 0)
+      message: Images from ghcr.io/superjugger88 must carry a Cosign signature from the homelab key.
