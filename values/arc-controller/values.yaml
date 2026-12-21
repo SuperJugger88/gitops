@@ -1,3 +1,0 @@
-# Upstream defaults; file exists so the `platform` ApplicationSet maps every chart uniformly.
-metrics:
-  controllerManagerAddr: ":8080"

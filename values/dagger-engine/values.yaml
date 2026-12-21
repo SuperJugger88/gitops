@@ -1,6 +1,6 @@
 engine:
   # Registry mirrors pull every image through Artifact Keeper's path-based remotes (`/v2/<remote>/...`,
-  # `registryRemotes` in iac/cluster.go); the engine falls back to the upstream while a mirror is unreachable.
+  # `iac/internal/mirrors`); the engine falls back to the upstream while a mirror is unreachable.
   configJson: |
     {
       "registries": {
@@ -11,6 +11,7 @@ engine:
         "registry.dagger.io": { "mirrors": ["artifacts.homelab.internal/dagger-remote"] },
         "gcr.io": { "mirrors": ["artifacts.homelab.internal/gcr-remote"] },
         "cgr.dev": { "mirrors": ["artifacts.homelab.internal/cgr-remote"] },
+        "registry.gitlab.com": { "mirrors": ["artifacts.homelab.internal/gitlab-registry-remote"] },
         "artifacts.homelab.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] }
       },
       "security": {

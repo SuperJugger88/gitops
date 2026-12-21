@@ -28,6 +28,18 @@ spec:
         format: [prometheus]
 ---
 apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMPodScrape
+metadata:
+  name: gitlab-runner
+  namespace: gitlab-runner
+spec:
+  selector:
+    matchLabels:
+      app: gitlab-runner
+  podMetricsEndpoints:
+    - port: metrics
+---
+apiVersion: operator.victoriametrics.com/v1beta1
 kind: VMServiceScrape
 metadata:
   name: velero

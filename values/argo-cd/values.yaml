@@ -59,8 +59,3 @@ configs:
       type: helm
       url: ghcr.io/backstage/charts
       enableOCI: "true"
-    arc-oci:
-      name: actions-runner-controller
-      type: helm
-      url: ghcr.io/actions/actions-runner-controller-charts
-      enableOCI: "true"
