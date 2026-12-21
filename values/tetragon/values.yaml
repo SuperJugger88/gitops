@@ -1,0 +1,7 @@
+# eBPF runtime security & process enforcement alongside Cilium; gRPC stays on local Unix socket only.
+tetragon:
+  grpc:
+    enabled: true
+    address: unix:///var/run/tetragon/tetragon.sock
+  prometheus:
+    enabled: true

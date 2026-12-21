@@ -1,0 +1,25 @@
+# Default local NVMe StorageClass (`openebs-hostpath`) on Talos Linux (`/var/mnt/localpv`).
+engines:
+  local:
+    lvm:
+      enabled: false
+    zfs:
+      enabled: false
+  replicated:
+    mayastor:
+      enabled: false
+
+localpv-provisioner:
+  hostpathClass:
+    enabled: true
+    isDefaultClass: true
+    basePath: /var/mnt/localpv
+
+loki:
+  enabled: false
+
+alloy:
+  enabled: false
+
+preUpgradeHook:
+  enabled: false

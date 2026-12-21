@@ -1,0 +1,47 @@
+# Cluster disaster-recovery backups stored in S3-compatible RustFS (`https://s3.homelab.internal`).
+snapshotsEnabled: false
+
+credentials:
+  useSecret: true
+  existingSecret: velero-s3-credentials
+
+initContainers:
+  - name: velero-plugin-for-aws
+    image: velero/velero-plugin-for-aws:v1.15.0
+    imagePullPolicy: IfNotPresent
+    volumeMounts:
+      - mountPath: /target
+        name: plugins
+
+configuration:
+  backupStorageLocation:
+    - name: default
+      provider: aws
+      bucket: velero
+      default: true
+      credential:
+        name: velero-s3-credentials
+        key: cloud
+      config:
+        region: us-east-1
+        s3ForcePathStyle: "true"
+        s3Url: https://s3.homelab.internal
+  extraEnvVars:
+    - name: AWS_CA_BUNDLE
+      value: /etc/ssl/homelab/ca.crt
+
+extraVolumes:
+  - name: internal-ca
+    configMap:
+      name: internal-ca
+
+extraVolumeMounts:
+  - name: internal-ca
+    mountPath: /etc/ssl/homelab
+    readOnly: true
+
+schedules:
+  daily-cluster:
+    schedule: "0 3 * * *"
+    template:
+      ttl: 168h0m0s

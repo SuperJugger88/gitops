@@ -1,4 +1,4 @@
-# Universal artifact registry & air-gap proxy cache (OCI, Go, npm, PyPI, Cargo, Helm).
+# Universal artifact registry & air-gap proxy cache (OCI, Go, npm, PyPI, Cargo, Helm), backed by RustFS S3.
 global:
   imagePullPolicy: IfNotPresent
 
@@ -18,26 +18,52 @@ secrets:
 
 backend:
   replicaCount: 2
+  strategy:
+    type: RollingUpdate
   image:
     tag: "1.13.2"
+  persistence:
+    enabled: false
   env:
     OIDC_ISSUER_URL: https://auth.homelab.internal
-  persistence:
-    size: 100Gi
+    STORAGE_BACKEND: s3
+    S3_BUCKET: artifact-keeper
+    S3_REGION: us-east-1
+    S3_ENDPOINT: https://s3.homelab.internal
+    S3_CA_CERT_PATH: /etc/ssl/homelab/ca.crt
+  environmentSecrets:
+    - name: S3_ACCESS_KEY_ID
+      secretKeyRef:
+        name: artifact-keeper-secrets
+        key: s3_access_key_id
+    - name: S3_SECRET_ACCESS_KEY
+      secretKeyRef:
+        name: artifact-keeper-secrets
+        key: s3_secret_access_key
+  extraVolumes:
+    - name: internal-ca
+      configMap:
+        name: internal-ca
+  extraVolumeMounts:
+    - name: internal-ca
+      mountPath: /etc/ssl/homelab
+      readOnly: true
 
 web:
   replicaCount: 2
   image:
     tag: "1.12.2"
 
+# Legacy nginx Ingress disabled: exposed via Cilium Gateway HTTPRoute (`manifests/gateway.yaml`).
 ingress:
-  enabled: true
-  hosts:
-    - host: artifacts.homelab.internal
-      paths:
-        - path: /
-          pathType: Prefix
-          service: web
-        - path: /api
-          pathType: Prefix
-          service: backend
+  enabled: false
+
+networkPolicy:
+  monitoringNamespace: observability
+  ingressPeers:
+    - namespaceSelector:
+        matchLabels:
+          kubernetes.io/metadata.name: kube-system
+      podSelector:
+        matchLabels:
+          k8s-app: cilium-envoy

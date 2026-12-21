@@ -1,4 +1,4 @@
-# Central OIDC + SAML v2 IdP. OIDC/SAML clients are managed by Pulumi (`iac/src/sso.ts`)
+# Central OIDC + SAML v2 IdP. OIDC/SAML clients are managed by Pulumi (`iac/sso.go`)
 # and written straight into OpenBao (`secret/sso/*`) for External Secrets.
 replicaCount: 2
 
@@ -23,11 +23,28 @@ env:
 
 login:
   enabled: true
+  gateway:
+    httpRoute:
+      enabled: true
+      parentRefs:
+        - name: homelab
+          namespace: kube-system
+          sectionName: https
 
+# Retired ingress-nginx is unused; traffic arrives via Cilium Gateway API HTTPRoute + GRPCRoute.
 ingress:
-  enabled: true
-  hosts:
-    - host: auth.homelab.internal
-      paths:
-        - path: /
-          pathType: Prefix
+  enabled: false
+
+gateway:
+  httpRoute:
+    enabled: true
+    parentRefs:
+      - name: homelab
+        namespace: kube-system
+        sectionName: https
+  grpcRoute:
+    enabled: true
+    parentRefs:
+      - name: homelab
+        namespace: kube-system
+        sectionName: https

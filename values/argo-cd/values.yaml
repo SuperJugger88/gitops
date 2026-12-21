@@ -4,6 +4,7 @@ dex:
 configs:
   params:
     server.insecure: true
+    applicationsetcontroller.enable.progressive.syncs: "true"
   cm:
     url: https://argocd.homelab.internal
     admin.enabled: "false"

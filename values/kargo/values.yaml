@@ -1,6 +1,9 @@
 # Stage-to-stage GitOps promotion; PKCE OIDC against Zitadel (client ID managed by Pulumi in `iac`).
 api:
   host: kargo.homelab.internal
+  tls:
+    enabled: false
+    terminatedUpstream: true
   adminAccount:
     enabled: false
   oidc:

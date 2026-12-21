@@ -16,7 +16,7 @@ renovate:
       extends: ["config:recommended"],
 
       argocd: {
-        managerFilePatterns: ["/(^|/)apps/.+\\.ya?ml$/"],
+        managerFilePatterns: ["/(^|/)(appsets|manifests/root-app)\\.ya?ml$/", "/(^|/)appsets/.+\\.ya?ml$/"],
       },
 
       kubernetes: {
@@ -29,6 +29,34 @@ renovate:
       },
 
       customManagers: [
+        {
+          customType: "regex",
+          description: "HTTP/HTTPS Helm chart versions in Argo CD ApplicationSet list generators",
+          managerFilePatterns: ["/(^|/)appsets/.+\\.ya?ml$/"],
+          matchStrings: [
+            'repoURL:\\s*"?(?<registryUrl>https?://[^",\\s}]+)"?,\\s*chart:\\s*"?(?<depName>[^",\\s}]+)"?,\\s*version:\\s*"?(?<currentValue>[^",\\s}]+)"?',
+          ],
+          datasourceTemplate: "helm",
+        },
+        {
+          customType: "regex",
+          description: "OCI Helm chart versions in Argo CD ApplicationSet list generators",
+          managerFilePatterns: ["/(^|/)appsets/.+\\.ya?ml$/"],
+          matchStrings: [
+            'repoURL:\\s*"?(?<registryHost>[a-z0-9.\\-]+(?:/[a-z0-9._\\-/]+)?)"?,\\s*chart:\\s*"?(?<chartName>[^",\\s}]+)"?,\\s*version:\\s*"?(?<currentValue>[^",\\s}]+)"?',
+          ],
+          depNameTemplate: "{{{registryHost}}}/{{{chartName}}}",
+          datasourceTemplate: "docker",
+        },
+        {
+          customType: "regex",
+          description: "Git tag revisions in Argo CD ApplicationSet list generators",
+          managerFilePatterns: ["/(^|/)appsets/.+\\.ya?ml$/"],
+          matchStrings: [
+            'repoURL:\\s*"?(?<depName>https://github\\.com/[^",\\s}]+)"?,\\s*revision:\\s*"?(?<currentValue>v\\d+\\.\\d+\\.\\d+[^",\\s}]*)"?',
+          ],
+          datasourceTemplate: "git-tags",
+        },
         {
           customType: "regex",
           description: "Dagger module and include pins by tag in dagger.toml / dagger-module.toml",

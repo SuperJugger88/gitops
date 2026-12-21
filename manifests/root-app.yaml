@@ -11,7 +11,7 @@ spec:
   source:
     repoURL: https://github.com/superjugger88/gitops.git
     targetRevision: main
-    path: apps
+    path: appsets
   syncPolicy:
     automated:
       prune: true

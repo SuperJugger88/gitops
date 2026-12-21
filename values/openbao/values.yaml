@@ -1,5 +1,5 @@
 # Auth backends (Kubernetes for ESO/cert-manager, OIDC via Zitadel), KV-v2 and PKI mounts
-# are configured declaratively by Pulumi (`iac/src/openbao.ts`).
+# are configured declaratively by Pulumi (`iac/openbao.go`).
 injector:
   enabled: false
 

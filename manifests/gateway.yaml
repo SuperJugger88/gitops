@@ -1,0 +1,214 @@
+# Cilium Gateway API replaces retired ingress-nginx: one wildcard internal-CA TLS Gateway + HTTPRoutes.
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: homelab-gateway-tls
+  namespace: kube-system
+spec:
+  secretName: homelab-gateway-tls
+  issuerRef:
+    kind: ClusterIssuer
+    name: internal-ca
+  dnsNames:
+    - "*.homelab.internal"
+    - homelab.internal
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: homelab
+  namespace: kube-system
+spec:
+  gatewayClassName: cilium
+  listeners:
+    - name: http
+      protocol: HTTP
+      port: 80
+      hostname: "*.homelab.internal"
+      allowedRoutes:
+        namespaces:
+          from: All
+    - name: https
+      protocol: HTTPS
+      port: 443
+      hostname: "*.homelab.internal"
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: homelab-gateway-tls
+      allowedRoutes:
+        namespaces:
+          from: All
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: http-to-https
+  namespace: kube-system
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: kube-system
+      sectionName: http
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            statusCode: 301
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: argo-cd
+  namespace: argocd
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - argocd.homelab.internal
+  rules:
+    - backendRefs:
+        - name: argo-cd-argocd-server
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: grafana
+  namespace: observability
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - grafana.homelab.internal
+  rules:
+    - backendRefs:
+        - name: victoria-metrics-grafana
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: backstage
+  namespace: backstage
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - backstage.homelab.internal
+  rules:
+    - backendRefs:
+        - name: backstage
+          port: 7007
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: kargo
+  namespace: kargo
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - kargo.homelab.internal
+  rules:
+    - backendRefs:
+        - name: kargo-api
+          port: 80
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: openbao
+  namespace: openbao
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - bao.homelab.internal
+  rules:
+    - backendRefs:
+        - name: openbao-active
+          port: 8200
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: artifact-keeper
+  namespace: artifact-keeper
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - artifacts.homelab.internal
+  rules:
+    - matches:
+        - path: {type: PathPrefix, value: /api}
+        - path: {type: PathPrefix, value: /v2}
+        - path: {type: Exact, value: /health}
+        - path: {type: Exact, value: /ready}
+        - path: {type: PathPrefix, value: /go}
+        - path: {type: PathPrefix, value: /npm}
+        - path: {type: PathPrefix, value: /pypi}
+        - path: {type: PathPrefix, value: /cargo}
+        - path: {type: PathPrefix, value: /helm}
+        - path: {type: PathPrefix, value: /general}
+        - path: {type: PathPrefix, value: /debian}
+        - path: {type: PathPrefix, value: /rpm}
+        - path: {type: PathPrefix, value: /alpine}
+      backendRefs:
+        - name: artifact-keeper-backend
+          port: 8080
+    - matches:
+        - path: {type: PathPrefix, value: /}
+      backendRefs:
+        - name: artifact-keeper-web
+          port: 3000
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rustfs
+  namespace: rustfs
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - s3.homelab.internal
+  rules:
+    - backendRefs:
+        - name: rustfs-svc
+          port: 9000
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: rustfs-console
+  namespace: rustfs
+spec:
+  parentRefs:
+    - name: homelab
+      namespace: kube-system
+      sectionName: https
+  hostnames:
+    - s3-console.homelab.internal
+  rules:
+    - backendRefs:
+        - name: rustfs-svc
+          port: 9001

@@ -1,0 +1,26 @@
+# Syncs Cilium Gateway API HTTPRoute/GRPCRoute hostnames (`*.homelab.internal`) into internal RFC2136 DNS.
+policy: sync
+
+sources:
+  - gateway-httproute
+  - gateway-grpcroute
+
+domainFilters:
+  - homelab.internal
+
+provider:
+  name: rfc2136
+
+extraArgs:
+  - --rfc2136-host=dns.homelab.internal
+  - --rfc2136-zone=homelab.internal
+  - --rfc2136-tsig-axfr
+  - --rfc2136-tsig-keyname=externaldns
+  - --rfc2136-tsig-secret-alg=hmac-sha256
+
+extraEnv:
+  - name: EXTERNAL_DNS_RFC2136_TSIG_SECRET
+    valueFrom:
+      secretKeyRef:
+        name: external-dns-rfc2136
+        key: tsig_secret
