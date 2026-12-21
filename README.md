@@ -21,8 +21,7 @@ Desired state of everything running in the Kubernetes cluster, reconciled by Arg
 - `monitoring/` — VictoriaMetrics scrape targets and `VMRule` alerts (backups, OpenBao seal, certificate expiry).
 - `upgrades/` — desired Talos and Kubernetes versions, rolled out node by node by tuppr.
 - `values/<app>/values.yaml` — minimal Helm values per chart; upstream defaults stay untouched.
-- `policies/` — Kyverno policies: no `latest` tags, requests/limits in `apps-*`, Cosign signatures on
-  `ghcr.io/superjugger88/*` images.
+- `policies/` — Kyverno policies: no `latest` tags, requests/limits in `apps-*`.
 - `tests/policies/` — `kyverno-test.yaml` suites and fixture Pods (kept outside `policies/`).
 
 ## Stack by Sync Wave
