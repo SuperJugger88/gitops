@@ -1,21 +1,30 @@
 # gitops
 
-Desired state of everything that runs in the cluster, reconciled by Argo CD.
+Desired state of everything running in the Kubernetes cluster, reconciled by Argo CD from a single
+App-of-Apps entry point ([`manifests/root-app.yaml`](manifests/root-app.yaml)).
 
-- `apps/` — Argo CD `Application`s: a chart plus its values from this repository (`$values` source).
-- `values/<app>/values.yaml` — Helm values per application.
-- `manifests/` — plain manifests that no chart covers.
-- `policies/<policy>/` — Kyverno policies, each with a `kyverno-test.yaml` and the resources it must admit or deny.
+## Layout
 
-`dagger check` runs the ci-flow preset: kubeconform on `apps/`, every Kyverno policy test, Trivy, zizmor, shellcheck.
+- `manifests/` — bootstrap App-of-Apps (`root-app.yaml`), `ClusterSecretStore` (`openbao`), internal PKI
+  `ClusterIssuer` + `trust-manager` `Bundle`, shared CloudNativePG cluster (`platform-pg`), `ExternalSecret`s.
+- `apps/` — Argo CD `Application`s ordered by `argocd.argoproj.io/sync-wave` (`-3` → `2`).
+- `values/<app>/values.yaml` — minimal Helm values per application; upstream defaults stay untouched.
+- `policies/` — cluster-wide Kyverno `ValidatingPolicy` manifests synced by `apps/kyverno-policies.yaml`.
+- `tests/policies/` — `kyverno-test.yaml` suites and fixture Pods (kept outside `policies/` so Argo CD never syncs test fixtures).
 
-## Prerequisites in the cluster
+## Stack by Sync Wave
 
-- Argo CD Helm repositories registered with `enableOCI: true`: `registry.dagger.io` (`dagger-helm`) and
-  `ghcr.io/renovatebot/charts` (`renovate`).
-- ConfigMap `internal-ca` (key `ca.crt`) in `dagger`, e.g. from trust-manager.
-- Secret `renovate-env` in `renovate`, e.g. an External Secret from OpenBao.
+| Wave | Applications | Role |
+| --- | --- | --- |
+| `-3` | `cilium`, `cert-manager`, `cloudnative-pg` | eBPF CNI / Gateway API / Hubble, TLS controller, shared PostgreSQL operator |
+| `-2` | `trust-manager`, `openbao`, `external-secrets`, `kyverno` | Internal CA bundle, Raft HA secrets & PKI, ESO CRDs, policy engine |
+| `-1` | `platform-manifests`, `kyverno-policies` | `ClusterSecretStore`, CNPG `platform-pg`, `ExternalSecret`s, active Kyverno policies |
+| `0` | `zitadel`, `artifact-keeper`, `argo-cd` | OIDC/SAML SSO IdP, universal artifact & proxy cache registry, self-managed Argo CD |
+| `1` | `victoria-metrics`, `victoria-logs`, `victoria-traces`, `opentelemetry-operator`, `opentelemetry-collector`, `vector`, `robusta`, `arc-controller`, `argo-rollouts`, `crossplane` | Full observability + alert enrichment, self-hosted runner controller, progressive delivery, platform API |
+| `2` | `dagger-engine`, `arc-runners`, `renovate`, `kargo`, `backstage` | Shared CI engine, ephemeral GitHub runners, dependency bot, stage promotion, IDP portal |
 
-`repoURL: https://github.com/superjugger88/gitops.git` in `apps/` is this repository's URL.
+## Verify
 
-Tools: `mise.toml` for the team; ops hosts get theirs from `provision/environments/ops` (Flox).
+```sh
+dagger check --env ci   # kubeconform (apps, manifests, policies), kyverno test, Trivy, zizmor, shellcheck
+```

@@ -19,6 +19,10 @@ renovate:
         managerFilePatterns: ["/(^|/)apps/.+\\.ya?ml$/"],
       },
 
+      kubernetes: {
+        managerFilePatterns: ["/(^|/)manifests/.+\\.ya?ml$/"],
+      },
+
       // Moves submodule pointers (homelab) to the latest commit of their `branch` in .gitmodules.
       "git-submodules": {
         enabled: true,

@@ -1,0 +1,42 @@
+# Central OTLP gateway: receives traces, metrics and logs over gRPC/HTTP and routes them to
+# VictoriaTraces, VictoriaMetrics and VictoriaLogs.
+mode: deployment
+
+image:
+  repository: otel/opentelemetry-collector-contrib
+
+config:
+  receivers:
+    otlp:
+      protocols:
+        grpc:
+          endpoint: 0.0.0.0:4317
+        http:
+          endpoint: 0.0.0.0:4318
+  processors:
+    memory_limiter:
+      check_interval: 1s
+      limit_percentage: 75
+      spike_limit_percentage: 15
+    batch: {}
+  exporters:
+    otlphttp/traces:
+      traces_endpoint: http://victoria-traces-vt-single-server.observability.svc.cluster.local:10428/insert/opentelemetry/v1/traces
+    otlphttp/metrics:
+      metrics_endpoint: http://vmsingle-vm.observability.svc.cluster.local:8429/opentelemetry/v1/metrics
+    otlphttp/logs:
+      logs_endpoint: http://victoria-logs-victoria-logs-single-server.observability.svc.cluster.local:9428/insert/opentelemetry/v1/logs
+  service:
+    pipelines:
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlphttp/traces]
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlphttp/metrics]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [otlphttp/logs]

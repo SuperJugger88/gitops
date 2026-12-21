@@ -1,0 +1,5 @@
+server:
+  retentionPeriod: 30d
+  persistentVolume:
+    enabled: true
+    size: 50Gi

@@ -1,0 +1,39 @@
+# Ephemeral self-hosted GitHub Actions runners; jobs run in the Dagger engine image and talk
+# straight to the in-cluster `dagger-engine` and `artifact-keeper` without DinD or internet pulls.
+githubConfigUrl: https://github.com/SuperJugger88
+githubConfigSecret: arc-github-secret
+minRunners: 0
+maxRunners: 8
+
+# Explicit because Argo CD renders without Helm cluster `lookup`.
+controllerServiceAccount:
+  namespace: arc-systems
+  name: arc-controller-gha-rs-controller
+
+containerMode:
+  type: kubernetes
+  kubernetesModeWorkVolumeClaim:
+    accessModes: [ReadWriteOnce]
+    resources:
+      requests:
+        storage: 5Gi
+
+template:
+  spec:
+    containers:
+      - name: runner
+        image: ghcr.io/actions/actions-runner:2.330.0
+        command: [/home/runner/run.sh]
+        env:
+          - name: DAGGER_ENGINE
+            value: tcp://dagger-engine.dagger.svc.cluster.local:1234
+          - name: SSL_CERT_FILE
+            value: /etc/ssl/homelab/ca.crt
+        volumeMounts:
+          - name: internal-ca
+            mountPath: /etc/ssl/homelab
+            readOnly: true
+    volumes:
+      - name: internal-ca
+        configMap:
+          name: internal-ca

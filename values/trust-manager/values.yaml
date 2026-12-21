@@ -1,0 +1,9 @@
+app:
+  trust:
+    namespace: cert-manager
+
+secretTargets:
+  enabled: true
+  authorizedSecretsAll: false
+  authorizedSecrets:
+    - internal-ca

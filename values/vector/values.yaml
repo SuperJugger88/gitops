@@ -1,0 +1,20 @@
+# Node-level log agent: collects Kubernetes pod logs and streams JSON lines to VictoriaLogs.
+role: Agent
+
+customConfig:
+  data_dir: /vector-data-dir
+  sources:
+    kubernetes_logs:
+      type: kubernetes_logs
+  sinks:
+    victoria_logs:
+      type: http
+      inputs: [kubernetes_logs]
+      uri: http://victoria-logs-victoria-logs-single-server.observability.svc.cluster.local:9428/insert/jsonline?_stream_fields=kubernetes.pod_namespace,kubernetes.pod_name,kubernetes.container_name&_msg_field=message&_time_field=timestamp
+      compression: gzip
+      encoding:
+        codec: json
+      framing:
+        method: newline_delimited
+      healthcheck:
+        enabled: false

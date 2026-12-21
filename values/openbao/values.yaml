@@ -1,0 +1,42 @@
+# Auth backends (Kubernetes for ESO/cert-manager, OIDC via Zitadel), KV-v2 and PKI mounts
+# are configured declaratively by Pulumi (`iac/src/openbao.ts`).
+injector:
+  enabled: false
+
+ui:
+  enabled: true
+
+server:
+  standalone:
+    enabled: false
+  dataStorage:
+    enabled: true
+    size: 10Gi
+  ha:
+    enabled: true
+    replicas: 3
+    raft:
+      enabled: true
+      setNodeId: true
+      config: |
+        ui = true
+
+        listener "tcp" {
+          tls_disable = 1
+          address = "[::]:8200"
+          cluster_address = "[::]:8201"
+          telemetry {
+            unauthenticated_metrics_access = "true"
+          }
+        }
+
+        storage "raft" {
+          path = "/openbao/data"
+        }
+
+        service_registration "kubernetes" {}
+
+        telemetry {
+          prometheus_retention_time = "30s"
+          disable_hostname = true
+        }

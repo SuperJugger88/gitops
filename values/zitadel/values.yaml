@@ -1,0 +1,33 @@
+# Central OIDC + SAML v2 IdP. OIDC/SAML clients are managed by Pulumi (`iac/src/sso.ts`)
+# and written straight into OpenBao (`secret/sso/*`) for External Secrets.
+replicaCount: 2
+
+postgresql:
+  enabled: false
+
+zitadel:
+  masterkeySecretName: zitadel-secrets
+  configmapConfig:
+    ExternalDomain: auth.homelab.internal
+    ExternalPort: 443
+    ExternalSecure: true
+    TLS:
+      Enabled: false
+
+env:
+  - name: ZITADEL_DATABASE_POSTGRES_DSN
+    valueFrom:
+      secretKeyRef:
+        name: zitadel-secrets
+        key: postgres_dsn
+
+login:
+  enabled: true
+
+ingress:
+  enabled: true
+  hosts:
+    - host: auth.homelab.internal
+      paths:
+        - path: /
+          pathType: Prefix

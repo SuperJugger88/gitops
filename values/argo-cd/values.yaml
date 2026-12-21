@@ -1,0 +1,45 @@
+dex:
+  enabled: false
+
+configs:
+  params:
+    server.insecure: true
+  cm:
+    url: https://argocd.homelab.internal
+    admin.enabled: "false"
+    oidc.config: |
+      name: Zitadel
+      issuer: https://auth.homelab.internal
+      clientID: $argocd-oidc-secret:clientId
+      clientSecret: $argocd-oidc-secret:clientSecret
+      requestedScopes: ["openid", "profile", "email", "groups"]
+  rbac:
+    policy.default: role:readonly
+    policy.csv: |
+      g, platform-admins, role:admin
+  repositories:
+    dagger-oci:
+      name: dagger-helm
+      type: helm
+      url: registry.dagger.io
+      enableOCI: "true"
+    renovate-oci:
+      name: renovate
+      type: helm
+      url: ghcr.io/renovatebot/charts
+      enableOCI: "true"
+    kargo-oci:
+      name: kargo
+      type: helm
+      url: ghcr.io/akuity/kargo-charts
+      enableOCI: "true"
+    backstage-oci:
+      name: backstage
+      type: helm
+      url: ghcr.io/backstage/charts
+      enableOCI: "true"
+    arc-oci:
+      name: actions-runner-controller
+      type: helm
+      url: ghcr.io/actions/actions-runner-controller-charts
+      enableOCI: "true"

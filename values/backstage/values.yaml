@@ -1,0 +1,28 @@
+# Developer portal (IDP): catalog, templates and Kubernetes/Argo/Kargo visibility, authenticated via Zitadel OIDC.
+postgresql:
+  enabled: false
+
+backstage:
+  extraEnvVarsSecrets:
+    - backstage-secrets
+  appConfig:
+    app:
+      baseUrl: https://backstage.homelab.internal
+    backend:
+      baseUrl: https://backstage.homelab.internal
+      database:
+        client: pg
+        connection:
+          host: platform-pg-rw.database.svc.cluster.local
+          port: 5432
+          user: backstage
+          password: ${POSTGRES_PASSWORD}
+    auth:
+      environment: production
+      providers:
+        oidc:
+          production:
+            metadataUrl: https://auth.homelab.internal/.well-known/openid-configuration
+            clientId: ${OIDC_CLIENT_ID}
+            clientSecret: ${OIDC_CLIENT_SECRET}
+            prompt: auto

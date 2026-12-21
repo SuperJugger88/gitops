@@ -1,0 +1,51 @@
+# Metrics, alerting and Grafana; alerts forward to Robusta, Grafana authenticates via Zitadel OIDC
+# and queries VictoriaMetrics, VictoriaLogs (Loki API) and VictoriaTraces (Jaeger API).
+fullnameOverride: vm
+
+vmsingle:
+  enabled: true
+  spec:
+    retentionPeriod: "30d"
+    storage:
+      resources:
+        requests:
+          storage: 50Gi
+
+alertmanager:
+  enabled: true
+  config:
+    route:
+      receiver: robusta
+      group_by: [alertname, namespace]
+    receivers:
+      - name: robusta
+        webhook_configs:
+          - url: http://robusta-runner.observability.svc.cluster.local/api/alerts
+            send_resolved: true
+
+grafana:
+  enabled: true
+  envFromSecret: grafana-oidc-secret
+  grafana.ini:
+    server:
+      root_url: https://grafana.homelab.internal
+    auth.generic_oauth:
+      enabled: true
+      name: Zitadel
+      allow_sign_up: true
+      client_id: $__env{GF_AUTH_GENERIC_OAUTH_CLIENT_ID}
+      client_secret: $__env{GF_AUTH_GENERIC_OAUTH_CLIENT_SECRET}
+      scopes: openid email profile groups
+      auth_url: https://auth.homelab.internal/oauth/v2/authorize
+      token_url: https://auth.homelab.internal/oauth/v2/token
+      api_url: https://auth.homelab.internal/oidc/v1/userinfo
+      role_attribute_path: "contains(groups[*], 'platform-admins') && 'Admin' || 'Viewer'"
+  additionalDataSources:
+    - name: VictoriaTraces
+      type: jaeger
+      access: proxy
+      url: http://victoria-traces-vt-single-server.observability.svc.cluster.local:10428/select/jaeger
+    - name: VictoriaLogs
+      type: loki
+      access: proxy
+      url: http://victoria-logs-victoria-logs-single-server.observability.svc.cluster.local:9428/select/loki

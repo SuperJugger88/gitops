@@ -1,0 +1,25 @@
+# Alert enrichment and incident playbooks; fed by VMAlertmanager and querying VMSingle.
+clusterName: homelab
+enablePrometheusStack: false
+enablePlatformPlaybooks: true
+
+global:
+  enableJsonLogsFormat: true
+
+globalConfig:
+  prometheus_url: http://vmsingle-vm.observability.svc.cluster.local:8429
+  alertmanager_url: http://vmalertmanager-vm.observability.svc.cluster.local:9093
+  grafana_url: https://grafana.homelab.internal
+  signing_key: "{{ env.ROBUSTA_SIGNING_KEY }}"
+  account_id: "{{ env.ROBUSTA_ACCOUNT_ID }}"
+
+sinksConfig:
+  - robusta_sink:
+      name: robusta_ui_sink
+      token: "{{ env.ROBUSTA_UI_TOKEN }}"
+
+runner:
+  sendAdditionalTelemetry: false
+  additional_env_froms:
+    - secretRef:
+        name: robusta-secrets

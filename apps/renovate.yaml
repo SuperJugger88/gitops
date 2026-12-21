@@ -3,6 +3,8 @@ kind: Application
 metadata:
   name: renovate
   namespace: argocd
+  annotations:
+    argocd.argoproj.io/sync-wave: "2"
 spec:
   project: default
   destination:
@@ -22,6 +24,9 @@ spec:
     automated:
       prune: true
       selfHeal: true
+    managedNamespaceMetadata:
+      labels:
+        homelab.internal/trust-bundle: "true"
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true

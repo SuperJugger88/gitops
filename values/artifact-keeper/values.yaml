@@ -1,0 +1,43 @@
+# Universal artifact registry & air-gap proxy cache (OCI, Go, npm, PyPI, Cargo, Helm).
+global:
+  imagePullPolicy: IfNotPresent
+
+postgres:
+  enabled: false
+
+externalDatabase:
+  host: platform-pg-rw.database.svc.cluster.local
+  port: 5432
+  database: artifact_keeper
+  username: artifact_keeper
+  existingSecret: artifact-keeper-secrets
+  existingSecretPasswordKey: database_password
+
+secrets:
+  existingSecret: artifact-keeper-secrets
+
+backend:
+  replicaCount: 2
+  image:
+    tag: "1.13.2"
+  env:
+    OIDC_ISSUER_URL: https://auth.homelab.internal
+  persistence:
+    size: 100Gi
+
+web:
+  replicaCount: 2
+  image:
+    tag: "1.12.2"
+
+ingress:
+  enabled: true
+  hosts:
+    - host: artifacts.homelab.internal
+      paths:
+        - path: /
+          pathType: Prefix
+          service: web
+        - path: /api
+          pathType: Prefix
+          service: backend

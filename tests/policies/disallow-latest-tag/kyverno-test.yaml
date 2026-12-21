@@ -3,7 +3,7 @@ kind: Test
 metadata:
   name: disallow-latest-tag
 policies:
-  - policy.yaml
+  - ../../../policies/disallow-latest-tag.yaml
 resources:
   - resources.yaml
 results:
