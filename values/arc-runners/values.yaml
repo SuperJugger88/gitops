@@ -1,6 +1,8 @@
 # Ephemeral self-hosted GitHub Actions runners; jobs run in the Dagger engine image and talk
 # straight to the in-cluster `dagger-engine` and `artifact-keeper` without DinD or internet pulls.
-githubConfigUrl: https://github.com/SuperJugger88
+# githubConfigUrl: set per release by appsets/platform.yaml (one scale set per repository).
+# Jobs select these runners with `runs-on: homelab-dagger` in every repository.
+runnerScaleSetName: homelab-dagger
 githubConfigSecret: arc-github-secret
 minRunners: 0
 maxRunners: 8

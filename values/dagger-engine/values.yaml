@@ -1,18 +1,17 @@
 engine:
-  # Registry mirrors point every image pull at the internal proxy cache (e.g. Artifact Keeper).
+  # Registry mirrors pull every image through Artifact Keeper's path-based remotes (`/v2/<remote>/...`,
+  # `registryRemotes` in iac/cluster.go); the engine falls back to the upstream while a mirror is unreachable.
   configJson: |
     {
       "registries": {
-        "docker.io": { "mirrors": ["docker.artifacts.internal"] },
-        "ghcr.io": { "mirrors": ["ghcr.artifacts.internal"] },
-        "gcr.io": { "mirrors": ["gcr.artifacts.internal"] },
-        "cgr.dev": { "mirrors": ["cgr.artifacts.internal"] },
-        "registry.dagger.io": { "mirrors": ["dagger.artifacts.internal"] },
-        "docker.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] },
-        "ghcr.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] },
-        "gcr.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] },
-        "cgr.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] },
-        "dagger.artifacts.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] }
+        "docker.io": { "mirrors": ["artifacts.homelab.internal/docker-remote"] },
+        "ghcr.io": { "mirrors": ["artifacts.homelab.internal/ghcr-remote"] },
+        "quay.io": { "mirrors": ["artifacts.homelab.internal/quay-remote"] },
+        "registry.k8s.io": { "mirrors": ["artifacts.homelab.internal/k8s-remote"] },
+        "registry.dagger.io": { "mirrors": ["artifacts.homelab.internal/dagger-remote"] },
+        "gcr.io": { "mirrors": ["artifacts.homelab.internal/gcr-remote"] },
+        "cgr.dev": { "mirrors": ["artifacts.homelab.internal/cgr-remote"] },
+        "artifacts.homelab.internal": { "ca": ["/etc/dagger/certs/internal-ca.pem"] }
       },
       "security": {
         "insecureRootCapabilities": false
@@ -36,3 +35,15 @@ engine:
     - name: internal-ca
       mountPath: /etc/dagger/certs
       readOnly: true
+
+  # A DaemonSet pod per node: the memory limit keeps a heavy check (staticcheck on a large module) from
+  # starving the node; GOMEMLIMIT makes the engine itself collect garbage before reaching it.
+  resources:
+    requests:
+      cpu: "1"
+      memory: 2Gi
+    limits:
+      memory: 8Gi
+  env:
+    - name: GOMEMLIMIT
+      value: 7GiB

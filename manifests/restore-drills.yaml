@@ -146,8 +146,11 @@ spec:
                   mountPath: /openbao/seal
                   readOnly: true
 ---
-# PostgreSQL: a throwaway CNPG cluster recovers `platform-pg` from its Barman base backup and WAL in
-# RustFS (no WAL archiving of its own), the drill waits for it to become Ready (base backup restored, WAL replayed), then deletes it.
+# PostgreSQL: a throwaway CNPG cluster recovers `platform-pg` from its Barman base backup and WAL in RustFS
+# (no WAL archiving of its own). Once it is Ready, psql logs in over the network as its superuser (CNPG's
+# `restore-drill-superuser` Secret, no pods/exec) and checks every application database holds tables; the
+# cluster is then deleted. A failed step leaves it for inspection until the next run deletes it first.
+# registry.k8s.io/kubectl ships no shell, so each kubectl call is its own init container.
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -197,6 +200,7 @@ data:
     spec:
       instances: 1
       imageName: ghcr.io/cloudnative-pg/postgresql:17.5
+      enableSuperuserAccess: true
       storage:
         size: 20Gi
       bootstrap:
@@ -209,6 +213,14 @@ data:
             parameters:
               barmanObjectName: rustfs
               serverName: platform-pg
+  # Databases created by `platform-pg` bootstrap (manifests/databases.yaml).
+  verify.sh: |
+    set -eu
+    for db in zitadel backstage artifact_keeper; do
+      tables=$(psql -d "$db" -Atc "SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname NOT IN ('pg_catalog', 'information_schema')")
+      [ "$tables" -gt 0 ] || { echo "restore drill: database $db recovered without tables" >&2; exit 1; }
+      echo "restore drill: database $db recovered with $tables tables"
+    done
 ---
 apiVersion: batch/v1
 kind: CronJob
@@ -238,34 +250,77 @@ spec:
             - name: drill
               configMap:
                 name: postgres-restore-drill
-          containers:
-            - name: drill
+          initContainers:
+            - name: reset
               image: registry.k8s.io/kubectl:v1.37.1
-              command: [sh, -ec]
-              args:
-                - |
-                  trap 'kubectl delete cluster/restore-drill --ignore-not-found --wait=false' EXIT
-                  kubectl delete cluster/restore-drill --ignore-not-found --wait=true
-                  kubectl create -f /drill/cluster.yaml
-                  kubectl wait cluster/restore-drill --for=condition=Ready --timeout=80m
-                  echo "restore drill: platform-pg recovered from the base backup and WAL, Postgres is ready"
+              args: [delete, cluster/restore-drill, --ignore-not-found, --wait=true]
+              env: &kubectl-env
+                - name: HOME
+                  value: /tmp
+              resources: &kubectl-resources
+                requests:
+                  cpu: 10m
+                  memory: 32Mi
+                limits:
+                  memory: 128Mi
+              securityContext: &restricted
+                readOnlyRootFilesystem: true
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts: &mounts
+                - name: tmp
+                  mountPath: /tmp
+                - name: drill
+                  mountPath: /drill
+                  readOnly: true
+            - name: recover
+              image: registry.k8s.io/kubectl:v1.37.1
+              args: [create, -f, /drill/cluster.yaml]
+              env: *kubectl-env
+              resources: *kubectl-resources
+              securityContext: *restricted
+              volumeMounts: *mounts
+            - name: wait-ready
+              image: registry.k8s.io/kubectl:v1.37.1
+              args: [wait, cluster/restore-drill, --for=condition=Ready, --timeout=80m]
+              env: *kubectl-env
+              resources: *kubectl-resources
+              securityContext: *restricted
+              volumeMounts: *mounts
+            - name: verify
+              image: ghcr.io/cloudnative-pg/postgresql:17.5
+              command: [sh, /drill/verify.sh]
               env:
                 - name: HOME
                   value: /tmp
+                - name: PGHOST
+                  value: restore-drill-rw.database.svc.cluster.local
+                - name: PGSSLMODE
+                  value: require
+                - name: PGUSER
+                  valueFrom:
+                    secretKeyRef:
+                      name: restore-drill-superuser
+                      key: username
+                - name: PGPASSWORD
+                  valueFrom:
+                    secretKeyRef:
+                      name: restore-drill-superuser
+                      key: password
               resources:
                 requests:
                   cpu: 10m
                   memory: 32Mi
                 limits:
                   memory: 128Mi
-              securityContext:
-                readOnlyRootFilesystem: true
-                allowPrivilegeEscalation: false
-                capabilities:
-                  drop: [ALL]
-              volumeMounts:
-                - name: tmp
-                  mountPath: /tmp
-                - name: drill
-                  mountPath: /drill
-                  readOnly: true
+              securityContext: *restricted
+              volumeMounts: *mounts
+          containers:
+            - name: cleanup
+              image: registry.k8s.io/kubectl:v1.37.1
+              args: [delete, cluster/restore-drill, --wait=false]
+              env: *kubectl-env
+              resources: *kubectl-resources
+              securityContext: *restricted
+              volumeMounts: *mounts

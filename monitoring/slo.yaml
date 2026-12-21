@@ -1,0 +1,67 @@
+# Availability SLOs of user-facing platform services, measured from inside the cluster through the Gateway
+# (blackbox-exporter, `probes` namespace). Objective 99.9% over 30 days per probed URL; multi-window burn-rate
+# alerts (Google SRE workbook): page on a fast burn, ticket on a slow one. A new service is one more target.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMProbe
+metadata:
+  name: slo
+  namespace: observability
+spec:
+  jobName: slo
+  interval: 30s
+  module: http_2xx
+  vmProberSpec:
+    url: blackbox-exporter.probes.svc.cluster.local:9115
+  targets:
+    staticConfig:
+      targets:
+        - https://auth.homelab.internal/debug/healthz
+        - https://argocd.homelab.internal/healthz
+        - https://artifacts.homelab.internal/health
+---
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMRule
+metadata:
+  name: slo
+  namespace: observability
+spec:
+  groups:
+    - name: slo-error-ratio
+      interval: 30s
+      rules:
+        - record: slo:probe_error:ratio_rate5m
+          expr: 1 - avg by (instance) (avg_over_time(probe_success{job="slo"}[5m]))
+        - record: slo:probe_error:ratio_rate30m
+          expr: 1 - avg by (instance) (avg_over_time(probe_success{job="slo"}[30m]))
+        - record: slo:probe_error:ratio_rate1h
+          expr: 1 - avg by (instance) (avg_over_time(probe_success{job="slo"}[1h]))
+        - record: slo:probe_error:ratio_rate2h
+          expr: 1 - avg by (instance) (avg_over_time(probe_success{job="slo"}[2h]))
+        - record: slo:probe_error:ratio_rate6h
+          expr: 1 - avg by (instance) (avg_over_time(probe_success{job="slo"}[6h]))
+        - record: slo:probe_error:ratio_rate1d
+          expr: 1 - avg by (instance) (avg_over_time(probe_success{job="slo"}[1d]))
+        - record: slo:probe_error:ratio_rate3d
+          expr: 1 - avg by (instance) (avg_over_time(probe_success{job="slo"}[3d]))
+    - name: slo-burn-rate
+      rules:
+        # 2% of the 30-day error budget (0.1%) in 1h, or 5% in 6h.
+        - alert: SLOErrorBudgetFastBurn
+          expr: |
+            (slo:probe_error:ratio_rate1h > 14.4 * 0.001 and slo:probe_error:ratio_rate5m > 14.4 * 0.001)
+            or
+            (slo:probe_error:ratio_rate6h > 6 * 0.001 and slo:probe_error:ratio_rate30m > 6 * 0.001)
+          labels:
+            severity: critical
+          annotations:
+            summary: "{{ $labels.instance }} burns its 99.9% availability budget fast: it runs out within days."
+        # 10% of the budget in 3 days, or in 1 day at three times the steady rate.
+        - alert: SLOErrorBudgetSlowBurn
+          expr: |
+            (slo:probe_error:ratio_rate1d > 3 * 0.001 and slo:probe_error:ratio_rate2h > 3 * 0.001)
+            or
+            (slo:probe_error:ratio_rate3d > 1 * 0.001 and slo:probe_error:ratio_rate6h > 1 * 0.001)
+          labels:
+            severity: warning
+          annotations:
+            summary: "{{ $labels.instance }} spends its 99.9% availability budget faster than it earns it."

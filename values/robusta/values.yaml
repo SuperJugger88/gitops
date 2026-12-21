@@ -1,4 +1,4 @@
-# Alert enrichment and incident playbooks; fed by VMAlertmanager and querying VMSingle.
+# Alert enrichment and incident playbooks; fed by VMAlertmanager and querying the VMCluster's vmselect.
 clusterName: homelab
 enablePrometheusStack: false
 enablePlatformPlaybooks: true
@@ -7,16 +7,18 @@ global:
   enableJsonLogsFormat: true
 
 globalConfig:
-  prometheus_url: http://vmsingle-vm.observability.svc.cluster.local:8429
+  prometheus_url: http://vmselect-vm.observability.svc.cluster.local:8481/select/0/prometheus
   alertmanager_url: http://vmalertmanager-vm.observability.svc.cluster.local:9093
   grafana_url: https://grafana.homelab.internal
   signing_key: "{{ env.ROBUSTA_SIGNING_KEY }}"
   account_id: "{{ env.ROBUSTA_ACCOUNT_ID }}"
 
 sinksConfig:
-  - robusta_sink:
-      name: robusta_ui_sink
-      token: "{{ env.ROBUSTA_UI_TOKEN }}"
+  - slack_sink:
+      name: slack
+      # Placeholder: set the Slack channel (without `#`); the bot token is `SLACK_API_KEY` in OpenBao `observability/slack`.
+      slack_channel: "-"
+      api_key: "{{ env.SLACK_API_KEY }}"
 
 runner:
   sendAdditionalTelemetry: false

@@ -1,15 +1,57 @@
-# Metrics, alerting and Grafana; alerts forward to Robusta, Grafana authenticates via Zitadel OIDC
-# and queries VictoriaMetrics, VictoriaLogs (Loki API) and VictoriaTraces (Jaeger API).
+# Metrics, alerting and Grafana; alerts forward to Robusta, Grafana authenticates via Zitadel OIDC.
+# Datasources and dashboards are code: datasources below, dashboards from the chart (defaultDashboards)
+# and from `dashboards/` in this repository (ConfigMaps labelled `grafana_dashboard`); the UI saves nothing.
 fullnameOverride: vm
 
 vmsingle:
+  enabled: false
+
+# vminsert -> vmstorage (each sample on 2 of 3 nodes) <- vmselect: one vmstorage pod or node can go down
+# without losing writes or queries. Writes: vminsert-vm:8480/insert/0/..., reads: vmselect-vm:8481/select/0/...
+vmcluster:
   enabled: true
   spec:
     retentionPeriod: "30d"
-    storage:
+    replicationFactor: 2
+    vmstorage:
+      replicaCount: 3
+      storage:
+        volumeClaimTemplate:
+          spec:
+            resources:
+              requests:
+                storage: 50Gi
       resources:
         requests:
-          storage: 50Gi
+          cpu: 250m
+          memory: 1Gi
+        limits:
+          memory: 4Gi
+    vmselect:
+      replicaCount: 2
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          memory: 1Gi
+    vminsert:
+      replicaCount: 2
+      resources:
+        requests:
+          cpu: 100m
+          memory: 256Mi
+        limits:
+          memory: 1Gi
+
+# Separate releases (victoria-logs, victoria-traces): the chart turns these into Grafana datasources.
+external:
+  vl:
+    read:
+      url: http://victoria-logs-victoria-logs-single-server.observability.svc.cluster.local:9428
+  vt:
+    read:
+      url: http://victoria-traces-vt-single-server.observability.svc.cluster.local:10428
 
 alertmanager:
   enabled: true
@@ -25,11 +67,28 @@ alertmanager:
 
 grafana:
   enabled: true
+  # VictoriaMetrics and VictoriaLogs datasource plugins through Artifact Keeper's GitHub remote, never grafana.com.
+  plugins:
+    - victoriametrics-metrics-datasource@1.0.3@https://artifacts.homelab.internal/api/v1/repositories/github-remote/download/VictoriaMetrics/victoriametrics-datasource/releases/download/v1.0.3/victoriametrics-metrics-datasource-v1.0.3.zip
+    - victoriametrics-logs-datasource@0.36.1@https://artifacts.homelab.internal/api/v1/repositories/github-remote/download/VictoriaMetrics/victorialogs-datasource/releases/download/v0.36.1/victoriametrics-logs-datasource-v0.36.1.zip
   sidecar:
     dashboards:
-      # Charts ship dashboards as ConfigMaps in their own namespaces (e.g. CloudNativePG).
+      # Charts ship dashboards as ConfigMaps in their own namespaces (e.g. CloudNativePG); `dashboards/` too.
       searchNamespace: ALL
+      # ConfigMap annotation `grafana_folder` places a dashboard in that folder.
+      folderAnnotation: grafana_folder
+      provider:
+        foldersFromFilesStructure: true
+        allowUiUpdates: false
   envFromSecret: grafana-oidc-secret
+  # Plugin downloads from Artifact Keeper trust the internal CA (bundle includes the public roots).
+  env:
+    SSL_CERT_FILE: /etc/ssl/homelab/ca.crt
+  extraConfigmapMounts:
+    - name: internal-ca
+      configMap: internal-ca
+      mountPath: /etc/ssl/homelab
+      readOnly: true
   grafana.ini:
     server:
       root_url: https://grafana.homelab.internal
@@ -44,12 +103,98 @@ grafana:
       token_url: https://auth.homelab.internal/oauth/v2/token
       api_url: https://auth.homelab.internal/oidc/v1/userinfo
       role_attribute_path: "contains(groups[*], 'platform-admins') && 'Admin' || 'Viewer'"
-  additionalDataSources:
-    - name: VictoriaTraces
-      type: jaeger
-      access: proxy
-      url: http://victoria-traces-vt-single-server.observability.svc.cluster.local:10428/select/jaeger
-    - name: VictoriaLogs
-      type: loki
-      access: proxy
-      url: http://victoria-logs-victoria-logs-single-server.observability.svc.cluster.local:9428/select/loki
+
+# The chart's sync-job fetches default dashboards and alert rules at deploy time from raw.githubusercontent.com
+# on `master`; here every source goes through Artifact Keeper's `github-raw-remote` at a pinned commit.
+syncJob:
+  env:
+    - name: SSL_CERT_FILE
+      value: /etc/ssl/homelab/ca.crt
+  extraVolumes:
+    - name: internal-ca
+      configMap:
+        name: internal-ca
+  extraVolumeMounts:
+    - name: internal-ca
+      mountPath: /etc/ssl/homelab
+      readOnly: true
+
+defaultDashboards:
+  sources:
+    etcd:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/monitoring-mixins/website/cf82e22692cf7aa47e1d285d24a87b40eea81264/assets/etcd/dashboards/etcd.json
+    kube-prometheus:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/prometheus-operator/kube-prometheus/54a465834112664de359c82a1c5d117a580dc97e/manifests/grafana-dashboardDefinitions.yaml
+    kubernetes-system-api-server:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/dotdc/grafana-dashboards-kubernetes/2437f16eeef78e1cdd6599c751c4fc2364931239/dashboards/k8s-system-api-server.json
+    kubernetes-system-coredns:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/dotdc/grafana-dashboards-kubernetes/2437f16eeef78e1cdd6599c751c4fc2364931239/dashboards/k8s-system-coredns.json
+    kubernetes-views-global:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/dotdc/grafana-dashboards-kubernetes/2437f16eeef78e1cdd6599c751c4fc2364931239/dashboards/k8s-views-global.json
+    kubernetes-views-namespaces:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/dotdc/grafana-dashboards-kubernetes/2437f16eeef78e1cdd6599c751c4fc2364931239/dashboards/k8s-views-namespaces.json
+    kubernetes-views-nodes:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/dotdc/grafana-dashboards-kubernetes/2437f16eeef78e1cdd6599c751c4fc2364931239/dashboards/k8s-views-nodes.json
+    kubernetes-views-pods:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/dotdc/grafana-dashboards-kubernetes/2437f16eeef78e1cdd6599c751c4fc2364931239/dashboards/k8s-views-pods.json
+    node-exporter-full:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/rfmoz/grafana-dashboards/379822b9c49a10a3d42c3eec5ed8e6b24271c7bc/prometheus/node-exporter-full.json
+    victorialogs-cluster:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaLogs/dc69542f6025d7333a2b8b379534983704284977/dashboards/victorialogs-cluster.json
+    victorialogs-single-node:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaLogs/dc69542f6025d7333a2b8b379534983704284977/dashboards/victorialogs.json
+    victorialogs-vlagent:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaLogs/dc69542f6025d7333a2b8b379534983704284977/dashboards/vlagent.json
+    victoriametrics-backupmanager:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/dashboards/backupmanager.json
+    victoriametrics-cluster:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/dashboards/victoriametrics-cluster.json
+    victoriametrics-operator:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/dashboards/operator.json
+    victoriametrics-single-node:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/dashboards/victoriametrics.json
+    victoriametrics-vmagent:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/dashboards/vmagent.json
+    victoriametrics-vmalert:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/dashboards/vmalert.json
+    victoriatraces-cluster:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaTraces/c768d0c567a63f289b52ca5764e3e98605825dc6/dashboards/victoriatraces-cluster.json
+    victoriatraces-single-node:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaTraces/c768d0c567a63f289b52ca5764e3e98605825dc6/dashboards/victoriatraces.json
+
+defaultRules:
+  sources:
+    alertmanager:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/prometheus-operator/kube-prometheus/54a465834112664de359c82a1c5d117a580dc97e/manifests/alertmanager-prometheusRule.yaml
+    etcd:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/monitoring-mixins/website/cf82e22692cf7aa47e1d285d24a87b40eea81264/assets/etcd/alerts.yaml
+    kube-state-metrics:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/prometheus-operator/kube-prometheus/54a465834112664de359c82a1c5d117a580dc97e/manifests/kubeStateMetrics-prometheusRule.yaml
+    kubernetes:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/prometheus-operator/kube-prometheus/54a465834112664de359c82a1c5d117a580dc97e/manifests/kubePrometheus-prometheusRule.yaml
+    kubernetes-control-plane:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/prometheus-operator/kube-prometheus/54a465834112664de359c82a1c5d117a580dc97e/manifests/kubernetesControlPlane-prometheusRule.yaml
+    node-exporter:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/prometheus-operator/kube-prometheus/54a465834112664de359c82a1c5d117a580dc97e/manifests/nodeExporter-prometheusRule.yaml
+    victorialogs:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaLogs/dc69542f6025d7333a2b8b379534983704284977/deployment/docker/rules/alerts-vlogs.yml
+    victoriatraces:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaTraces/c768d0c567a63f289b52ca5764e3e98605825dc6/deployment/docker/rules/alerts-vtraces.yml
+    vlagent:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaLogs/dc69542f6025d7333a2b8b379534983704284977/deployment/docker/rules/alerts-vlagent.yml
+    vlhealth:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaLogs/dc69542f6025d7333a2b8b379534983704284977/deployment/docker/rules/alerts-health.yml
+    vmagent:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/deployment/docker/rules/alerts-vmagent.yml
+    vmalert:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/deployment/docker/rules/alerts-vmalert.yml
+    vmcluster:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/deployment/docker/rules/alerts-cluster.yml
+    vmhealth:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/deployment/docker/rules/alerts-health.yml
+    vmoperator:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/operator/a462178063fc299439ef744fa17ac90fbb4b09dd/config/alerting/vmoperator-rules.yaml
+    vmsingle:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaMetrics/fc3164346c8060938ba5da9bb04f7ae658e44c7f/deployment/docker/rules/alerts-single-node.yml
+    vthealth:
+      url: https://artifacts.homelab.internal/api/v1/repositories/github-raw-remote/download/VictoriaMetrics/VictoriaTraces/c768d0c567a63f289b52ca5764e3e98605825dc6/deployment/docker/rules/alerts-health.yml
