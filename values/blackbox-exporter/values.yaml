@@ -1,0 +1,26 @@
+# Probes user-facing services through the Gateway for the SLOs in monitoring/slo.yaml.
+fullnameOverride: blackbox-exporter
+
+config:
+  modules:
+    http_2xx:
+      prober: http
+      timeout: 5s
+      http:
+        preferred_ip_protocol: ip4
+        valid_status_codes: [200]
+        tls_config:
+          ca_file: /etc/ssl/homelab/ca.crt
+
+extraConfigmapMounts:
+  - name: internal-ca
+    configMap: internal-ca
+    mountPath: /etc/ssl/homelab
+    readOnly: true
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 64Mi

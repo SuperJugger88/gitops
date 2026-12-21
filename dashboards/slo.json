@@ -1,0 +1,110 @@
+{
+  "uid": "homelab-slo",
+  "title": "Service level objectives",
+  "description": "Availability SLOs of user-facing services (monitoring/slo.yaml): 99.9% over 30 days, probed through the Gateway.",
+  "tags": ["homelab", "slo"],
+  "editable": false,
+  "schemaVersion": 41,
+  "time": {"from": "now-7d", "to": "now"},
+  "refresh": "1m",
+  "templating": {
+    "list": [
+      {
+        "name": "instance",
+        "label": "Service",
+        "type": "query",
+        "datasource": {"type": "prometheus", "uid": "VictoriaMetrics"},
+        "query": "label_values(probe_success{job=\"slo\"}, instance)",
+        "includeAll": true,
+        "multi": true,
+        "current": {"text": "All", "value": "$__all"},
+        "refresh": 2
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "Availability, last 30 days",
+      "gridPos": {"x": 0, "y": 0, "w": 12, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "VictoriaMetrics"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "avg by (instance) (avg_over_time(probe_success{job=\"slo\", instance=~\"$instance\"}[30d]))",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "decimals": 3,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "red", "value": null},
+              {"color": "green", "value": 0.999}
+            ]
+          }
+        }
+      },
+      "options": {"colorMode": "background", "reduceOptions": {"calcs": ["lastNotNull"]}}
+    },
+    {
+      "id": 2,
+      "type": "bargauge",
+      "title": "Error budget left, last 30 days",
+      "gridPos": {"x": 12, "y": 0, "w": 12, "h": 6},
+      "datasource": {"type": "prometheus", "uid": "VictoriaMetrics"},
+      "targets": [
+        {
+          "refId": "A",
+          "expr": "1 - (1 - avg by (instance) (avg_over_time(probe_success{job=\"slo\", instance=~\"$instance\"}[30d]))) / 0.001",
+          "legendFormat": "{{instance}}"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit",
+          "min": 0,
+          "max": 1,
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {"color": "red", "value": null},
+              {"color": "orange", "value": 0.25},
+              {"color": "green", "value": 0.5}
+            ]
+          }
+        }
+      },
+      "options": {"orientation": "horizontal", "reduceOptions": {"calcs": ["lastNotNull"]}}
+    },
+    {
+      "id": 3,
+      "type": "timeseries",
+      "title": "Burn rate (1 = budget spent exactly in 30 days)",
+      "description": "SLOErrorBudgetFastBurn fires above 14.4 (1h) or 6 (6h), SLOErrorBudgetSlowBurn above 3 (1d) or 1 (3d).",
+      "gridPos": {"x": 0, "y": 6, "w": 24, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "VictoriaMetrics"},
+      "targets": [
+        {"refId": "A", "expr": "slo:probe_error:ratio_rate1h{instance=~\"$instance\"} / 0.001", "legendFormat": "{{instance}} 1h"},
+        {"refId": "B", "expr": "slo:probe_error:ratio_rate6h{instance=~\"$instance\"} / 0.001", "legendFormat": "{{instance}} 6h"},
+        {"refId": "C", "expr": "slo:probe_error:ratio_rate3d{instance=~\"$instance\"} / 0.001", "legendFormat": "{{instance}} 3d"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "none", "min": 0}}
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Probe latency through the Gateway",
+      "gridPos": {"x": 0, "y": 14, "w": 24, "h": 8},
+      "datasource": {"type": "prometheus", "uid": "VictoriaMetrics"},
+      "targets": [
+        {"refId": "A", "expr": "probe_duration_seconds{job=\"slo\", instance=~\"$instance\"}", "legendFormat": "{{instance}}"}
+      ],
+      "fieldConfig": {"defaults": {"unit": "s", "min": 0}}
+    }
+  ]
+}

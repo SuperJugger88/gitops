@@ -28,6 +28,8 @@ spec:
         - CREATE DATABASE backstage OWNER backstage;
         - CREATE ROLE artifact_keeper WITH LOGIN;
         - CREATE DATABASE artifact_keeper OWNER artifact_keeper;
+        # Dependency-Track bundled with Artifact Keeper (its chart's default JDBC database).
+        - CREATE DATABASE dependency_track OWNER artifact_keeper;
   managed:
     roles:
       - name: zitadel

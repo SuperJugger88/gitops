@@ -18,13 +18,21 @@ Desired state of everything running in the Kubernetes cluster, reconciled by Arg
   `apps-dev`/`apps-stage`/`apps-prod` namespaces (`restricted`, default-deny `CiliumNetworkPolicy`: own namespace,
   DNS, Gateway and metrics only; apps ship their other flows), OpenBao Raft snapshot `CronJob`, weekly restore
   drills (`restore-drills.yaml`: the latest OpenBao snapshot into a throwaway OpenBao that must auto-unseal, and
-  `platform-pg` recovered into a throwaway CNPG cluster that must become Ready).
+  `platform-pg` recovered into a throwaway CNPG cluster that must become Ready and, checked by psql over the
+  network, hold tables in `zitadel`, `backstage` and `artifact_keeper`).
 - `crossplane/` — Crossplane S3 provider; `storage/` — RustFS buckets (`cnpg-backups`, `velero`, `openbao-snapshots`,
   `artifact-keeper`) managed through it, never deleted by a prune. Each writer reads its own RustFS user from
   OpenBao `storage/<user>` (`iac`), never the root keys.
 - `monitoring/` — VictoriaMetrics scrape targets (including the seal OpenBao outside the cluster, through the
-  `openbao/openbao-seal` Service from `iac`) and `VMRule` alerts (backups, restore drills, OpenBao and seal host,
-  certificate expiry).
+  `openbao/openbao-seal` Service from `iac`), `VMRule` alerts (backups, restore drills, OpenBao and seal host,
+  certificate expiry) and SLOs (`slo.yaml`): blackbox probes of Zitadel, Argo CD and Artifact Keeper through the
+  Gateway, 99.9% over 30 days, with multi-window burn-rate alerts. Robusta sends alerts to Slack (channel in
+  `values/robusta/values.yaml`, bot token in OpenBao `observability/slack`).
+- `dashboards/` — Grafana dashboards as code: each JSON becomes a ConfigMap (Kustomize) the Grafana sidecar
+  loads into the `Homelab` folder; UI edits are not saved. Datasources are code too
+  (`values/victoria-metrics/values.yaml`): VictoriaMetrics (a `VMCluster`: 3 vmstorage, replication factor 2,
+  vminsert/vmselect ×2), VictoriaLogs, VictoriaTraces, Alertmanager. The chart's default dashboards and alert
+  rules load from pinned commits through Artifact Keeper (`github-raw-remote`), never from the internet.
 - `upgrades/` — desired Talos and Kubernetes versions, rolled out node by node by tuppr.
 - `values/<app>/values.yaml` — minimal Helm values per chart; upstream defaults stay untouched.
 - `policies/` — Kyverno policies: no `latest` tags, requests/limits in `apps-*`, offline Cosign signatures
@@ -42,7 +50,7 @@ Desired state of everything running in the Kubernetes cluster, reconciled by Arg
 | `-1` | `platform-manifests`, `kyverno-policies` | Secret store, Gateway, `platform-pg`, `ExternalSecret`s, workload namespaces, snapshot job, policies |
 | `0` | `rustfs`, `zitadel`, `artifact-keeper`, `argo-cd` | S3 object store, OIDC/SAML SSO, proxy cache/registry, self-managed Argo CD |
 | `1` | `victoria-metrics`, `victoria-logs`, `victoria-traces`, `opentelemetry-operator`, `opentelemetry-collector`, `vector`, `robusta`, `tetragon`, `external-dns`, `arc-controller`, `argo-rollouts`, `crossplane`, `keda` | Observability, eBPF runtime security, Gateway DNS sync to Knot (`provision`), runner controller, progressive delivery, platform API, event-driven pod autoscaling |
-| `2` | `dagger-engine`, `arc-runners`, `renovate`, `kargo`, `backstage`, `tuppr`, `crossplane-providers`, `monitoring`, `velero` | CI engine and runners, dependency bot, promotion, IDP portal, upgrade controller, S3 provider, alerts, cluster backups |
+| `2` | `dagger-engine`, `arc-<repository>` (four ARC scale sets), `renovate`, `kargo`, `backstage`, `tuppr`, `crossplane-providers`, `monitoring`, `dashboards`, `velero` | CI engine and runners, dependency bot, promotion, IDP portal, upgrade controller, S3 provider, alerts, cluster backups |
 | `3` | `object-storage`, `upgrades` | RustFS buckets, Talos/Kubernetes target versions |
 
 ## Add a team app
