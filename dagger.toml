@@ -1,2 +1,5 @@
 [[include]]
-source = "github.com/superjugger88/ci-flow/_base@v2.0.0"
+source = "github.com/superjugger88/ci-flow/_base@v2.1.0"
+
+[modules.ci-flow.settings]
+kubernetesManifests = ["apps"]

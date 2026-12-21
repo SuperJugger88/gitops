@@ -5,6 +5,9 @@ Desired state of everything that runs in the cluster, reconciled by Argo CD.
 - `apps/` — Argo CD `Application`s: a chart plus its values from this repository (`$values` source).
 - `values/<app>/values.yaml` — Helm values per application.
 - `manifests/` — plain manifests that no chart covers.
+- `policies/<policy>/` — Kyverno policies, each with a `kyverno-test.yaml` and the resources it must admit or deny.
+
+`dagger check` runs the ci-flow preset: kubeconform on `apps/`, every Kyverno policy test, Trivy, zizmor, shellcheck.
 
 ## Prerequisites in the cluster
 
