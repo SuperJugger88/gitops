@@ -43,12 +43,28 @@ spec:
     - name: platform
       rules:
         - alert: OpenBaoSealed
-          expr: vault_core_unsealed == 0
+          expr: vault_core_unsealed{service!="openbao-seal"} == 0
           for: 5m
           labels:
             severity: critical
           annotations:
             summary: "OpenBao pod {{ $labels.pod }} is sealed; External Secrets and cert-manager cannot reach it."
+        # The cluster OpenBao renews its transit token itself and exposes no seal health, so the seal host
+        # (provision role `seal`) is watched directly: while it is down or sealed, restarted OpenBao pods stay sealed.
+        - alert: OpenBaoSealHostDown
+          expr: absent(up{service="openbao-seal"} == 1)
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Seal OpenBao (openbao/openbao-seal) is unreachable; restarted OpenBao pods cannot auto-unseal."
+        - alert: OpenBaoSealHostSealed
+          expr: max(vault_core_unsealed{service="openbao-seal"}) == 0
+          for: 5m
+          labels:
+            severity: critical
+          annotations:
+            summary: "Seal OpenBao is sealed (rebooted?): run `bao operator unseal` on the seal host."
         - alert: CertificateExpiringSoon
           expr: certmanager_certificate_expiration_timestamp_seconds - time() < 14 * 86400
           for: 1h

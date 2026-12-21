@@ -4,9 +4,10 @@ metadata:
   name: verify-image-signatures
   annotations:
     policies.kyverno.io/description: >-
-      Images published by this organization run only with a Cosign signature from the homelab key (`ci-flow`
-      publish with COSIGN_KEY, distributed by `iac`). Signed offline: no Rekor, Fulcio or CT log, so verification
-      works air-gapped.
+      Images published by this organization run only with a Cosign signature from the homelab key: the OpenBao
+      transit key `homelab-cosign` that `ci-flow` publish signs with (COSIGN_SIGNING_KEY), whose public half is
+      the `iac` output `cosignPublicKey`. Until the platform stage exists, `key.data` is the bootstrap file key.
+      Signed offline: no Rekor, Fulcio or CT log, so verification works air-gapped.
 spec:
   validationActions: [Deny]
   matchConstraints:

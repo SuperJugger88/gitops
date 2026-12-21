@@ -51,3 +51,29 @@ spec:
       app.kubernetes.io/component: controller
   endpoints:
     - port: http-metrics
+---
+# Seal OpenBao outside the cluster (provision role `seal`): iac maps this selectorless Service onto the host's
+# IP with an EndpointSlice (no Endpoints object, hence `discoveryRole`). The CA is the one the cluster OpenBao
+# trusts for auto-unseal.
+apiVersion: operator.victoriametrics.com/v1beta1
+kind: VMServiceScrape
+metadata:
+  name: openbao-seal
+  namespace: openbao
+spec:
+  discoveryRole: endpointslices
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: openbao-seal
+  endpoints:
+    - port: https
+      scheme: https
+      path: /v1/sys/metrics
+      params:
+        format: [prometheus]
+      tlsConfig:
+        ca:
+          secret:
+            name: openbao-seal
+            key: ca.crt
+        serverName: openbao-seal.openbao.svc

@@ -45,7 +45,9 @@ spec:
           - {name: zitadel, namespace: zitadel, repoURL: "https://charts.zitadel.com", chart: zitadel, version: "10.5.0", wave: "0", trust: "false", psa: baseline}
           - {name: artifact-keeper, namespace: artifact-keeper, repoURL: "https://artifact-keeper.github.io/artifact-keeper-iac", chart: artifact-keeper, version: "1.9.55", wave: "0", trust: "true", psa: baseline}
           - {name: argo-cd, namespace: argocd, repoURL: "https://argoproj.github.io/argo-helm", chart: argo-cd, version: "10.20.12", wave: "0", trust: "true", psa: baseline}
-          # Wave 1: Observability, Tetragon eBPF security, ExternalDNS (Gateway API), runners, progressive delivery, Crossplane
+          # Wave 1: Observability, Tetragon eBPF security, ExternalDNS (Gateway API), runners, progressive delivery, Crossplane,
+          # KEDA event-driven pod autoscaling (nodes are fixed bare metal, so no node autoscaler)
+          - {name: keda, namespace: keda, repoURL: "https://kedacore.github.io/charts", chart: keda, version: "2.21.2", wave: "1", trust: "false", psa: baseline}
           - {name: victoria-metrics, namespace: observability, repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-metrics-k8s-stack, version: "0.101.0", wave: "1", trust: "false", psa: privileged}
           - {name: victoria-logs, namespace: observability, repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-logs-single, version: "0.13.15", wave: "1", trust: "false", psa: privileged}
           - {name: victoria-traces, namespace: observability, repoURL: "https://victoriametrics.github.io/helm-charts", chart: victoria-traces-single, version: "0.1.13", wave: "1", trust: "false", psa: privileged}
