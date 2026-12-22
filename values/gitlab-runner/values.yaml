@@ -14,7 +14,7 @@ runners:
       [runners.kubernetes]
         namespace = "{{ .Release.Namespace }}"
         # Jobs pick their image (`ci-flow` component input); this only covers jobs that set none.
-        image = "registry.dagger.io/engine:v1.0.0-beta.33"
+        image = "registry.dagger.io/engine:v1.0.0"
         cpu_request = "100m"
         memory_request = "256Mi"
         memory_limit = "2Gi"

@@ -26,3 +26,17 @@ backstage:
             clientId: ${OIDC_CLIENT_ID}
             clientSecret: ${OIDC_CLIENT_SECRET}
             prompt: auto
+    # Anonymous GitHub reads (60 requests/hour): a slow refresh keeps the locations under that limit.
+    integrations:
+      github:
+        - host: github.com
+    catalog:
+      processingInterval:
+        minutes: 30
+      rules:
+        - allow: [Component, System, Group, Resource, Location]
+      locations:
+        - {type: url, target: https://github.com/superjugger88/gitops/blob/main/catalog-info.yaml}
+        - {type: url, target: https://github.com/superjugger88/iac/blob/main/catalog-info.yaml}
+        - {type: url, target: https://github.com/superjugger88/provision/blob/main/catalog-info.yaml}
+        - {type: url, target: https://github.com/superjugger88/ci-flow/blob/main/catalog-info.yaml}

@@ -1,0 +1,31 @@
+# Backstage catalog: the homelab system and its owner live here, with the cluster's desired state.
+apiVersion: backstage.io/v1alpha1
+kind: System
+metadata:
+  name: homelab
+  description: Self-hosted platform on Talos, Argo CD, OpenBao and GitLab
+spec:
+  owner: group:platform-admins
+---
+apiVersion: backstage.io/v1alpha1
+kind: Group
+metadata:
+  name: platform-admins
+spec:
+  type: team
+  children: []
+---
+apiVersion: backstage.io/v1alpha1
+kind: Component
+metadata:
+  name: gitops
+  description: Argo CD desired state of the cluster
+  annotations:
+    github.com/project-slug: superjugger88/gitops
+spec:
+  type: gitops
+  lifecycle: production
+  owner: group:platform-admins
+  system: homelab
+  dependsOn:
+    - component:iac
