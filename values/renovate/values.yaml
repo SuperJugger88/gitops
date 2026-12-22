@@ -21,7 +21,7 @@ renovate:
       },
 
       kubernetes: {
-        managerFilePatterns: ["/(^|/)manifests/.+\\.ya?ml$/"],
+        managerFilePatterns: ["/(^|/)(manifests|ci)/.+\\.ya?ml$/"],
       },
 
       // Moves submodule pointers (homelab) to the latest commit of their `branch` in .gitmodules.
@@ -96,12 +96,30 @@ renovate:
         },
         {
           customType: "regex",
-          description: "Digest-pinned container images in Dang modules",
-          managerFilePatterns: ["/\\.dang$/"],
+          description: "Digest-pinned container images in Go modules and module settings (`<service>=<image>` too)",
+          managerFilePatterns: ["/(^|/)modules/.+\\.go$/", "/(^|/)dagger\\.toml$/"],
           matchStrings: [
-            '"(?<depName>[a-z0-9.\\-/]+):(?<currentValue>[\\w.\\-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"',
+            '["=](?<depName>[a-z0-9.\\-/]+):(?<currentValue>[\\w.\\-]+)@(?<currentDigest>sha256:[a-f0-9]{64})"',
           ],
           datasourceTemplate: "docker",
+        },
+        {
+          customType: "regex",
+          description: "Digest-pinned job images in GitLab pipelines",
+          managerFilePatterns: ["/(^|/)\\.gitlab-ci\\.ya?ml$/"],
+          matchStrings: [
+            "name:\\s*(?<depName>[a-z0-9.\\-/]+):(?<currentValue>[\\w.\\-]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+          ],
+          datasourceTemplate: "docker",
+        },
+        {
+          customType: "regex",
+          description: "ci-flow GitLab component in the mirrors' pipelines; GitLab tags are GitHub's, mirrored",
+          managerFilePatterns: ["/(^|/)\\.gitlab-ci\\.ya?ml$/"],
+          matchStrings: ['component:\\s*\\S+/ci-flow/[\\w-]+@(?<currentValue>v\\d+\\.\\d+\\.\\d+)'],
+          depNameTemplate: "superjugger88/ci-flow",
+          packageNameTemplate: "https://github.com/superjugger88/ci-flow",
+          datasourceTemplate: "git-tags",
         },
         {
           customType: "regex",
@@ -122,9 +140,9 @@ renovate:
         },
         {
           customType: "regex",
-          description: "Dagger CLI from mise's http backend (betas are not on GitHub Releases)",
+          description: "Dagger CLI in mise.toml, grouped with the engine image and chart",
           managerFilePatterns: ["/(^|/)mise\\.toml$/"],
-          matchStrings: ['\\[tools\\."http:dagger"\\]\\s*\\nversion\\s*=\\s*"(?<currentValue>[^"]+)"'],
+          matchStrings: ['(?m)^dagger\\s*=\\s*"(?<currentValue>[^"]+)"'],
           depNameTemplate: "dagger/dagger",
           datasourceTemplate: "github-tags",
           extractVersionTemplate: "^v(?<version>.+)$",
@@ -141,16 +159,15 @@ renovate:
           schedule: ["at any time"],
         },
         {
-          description: "CLI, engine image, engine chart and module engineVersion move together; betas included while on 1.0 beta",
+          description: "CLI, engine image, engine chart and module engineVersion move together; stable releases only",
           matchDepNames: ["dagger/dagger", "registry.dagger.io/engine", "registry.dagger.io/dagger-helm"],
           groupName: "dagger",
           versioning: "semver",
-          ignoreUnstable: false,
         },
         {
-          description: "Engine image variants (-gpu, ...) sort above plain betas in semver; only plain tags",
+          description: "Engine image variants (-gpu, ...) are separate tags; only plain releases",
           matchDepNames: ["registry.dagger.io/engine"],
-          allowedVersions: "/^v\\d+\\.\\d+\\.\\d+(-beta\\.\\d+)?$/",
+          allowedVersions: "/^v\\d+\\.\\d+\\.\\d+$/",
         },
       ],
     }

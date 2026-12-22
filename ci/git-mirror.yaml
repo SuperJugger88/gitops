@@ -1,0 +1,100 @@
+# Copies the GitHub repositories into the GitLab group `homelab` every five minutes (GitLab CE has no pull
+# mirroring): branches and tags are force-pushed and pruned, so GitLab pipelines run on exactly what GitHub holds and
+# report back as commit statuses. Only this token pushes; every GitLab branch is protected (iac `internal/gitlab`).
+apiVersion: external-secrets.io/v1
+kind: ExternalSecret
+metadata:
+  name: git-mirror
+  namespace: gitlab-runner
+spec:
+  refreshInterval: 1h
+  secretStoreRef:
+    kind: ClusterSecretStore
+    name: openbao
+  target:
+    name: git-mirror
+  dataFrom:
+    - extract:
+        key: ci/git-mirror
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: git-mirror
+  namespace: gitlab-runner
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile:
+              type: RuntimeDefault
+          containers:
+            - name: mirror
+              image: alpine/git:2.56.1@sha256:9715cfe170c5ace9f686bf65e325bca30296b8ad7ba20a910e4db2df17a224d5
+              command: ["sh", "-ec"]
+              # The internal CA only for GitLab: github.com keeps the image's public roots.
+              args:
+                - |
+                  for repo in $REPOSITORIES; do
+                    git clone --quiet --bare "https://github.com/$GITHUB_OWNER/$repo.git" "/work/$repo"
+                    git -C "/work/$repo" \
+                      -c "http.https://$GITLAB_HOST/.sslCAInfo=/etc/ssl/homelab/ca.crt" \
+                      -c 'credential.helper=!f() { echo "username=$username"; echo "password=$token"; }; f' \
+                      push --quiet --force --prune "https://$GITLAB_HOST/$GITLAB_GROUP/$repo.git" \
+                      'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'
+                    rm -rf "/work/$repo"
+                  done
+              env:
+                - name: HOME
+                  value: /tmp
+                - name: GITHUB_OWNER
+                  value: superjugger88
+                - name: GITLAB_HOST
+                  value: gitlab.homelab.internal
+                - name: GITLAB_GROUP
+                  value: homelab
+                - name: REPOSITORIES
+                  value: ci-flow gitops iac provision
+              envFrom:
+                - secretRef:
+                    name: git-mirror
+              resources:
+                requests:
+                  cpu: 50m
+                  memory: 64Mi
+                limits:
+                  memory: 256Mi
+              securityContext:
+                allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
+                capabilities:
+                  drop: ["ALL"]
+              volumeMounts:
+                - name: work
+                  mountPath: /work
+                - name: tmp
+                  mountPath: /tmp
+                - name: internal-ca
+                  mountPath: /etc/ssl/homelab
+                  readOnly: true
+          volumes:
+            - name: work
+              emptyDir: {}
+            - name: tmp
+              emptyDir: {}
+            - name: internal-ca
+              configMap:
+                name: internal-ca

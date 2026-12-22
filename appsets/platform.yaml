@@ -71,9 +71,10 @@ spec:
                 - {name: crossplane, namespace: crossplane-system, repoURL: "https://charts.crossplane.io/stable", chart: crossplane, version: "2.5.0", wave: "1", trust: "false", psa: baseline}
                 # Wave 2: Dagger CI engine, GitLab runner, Renovate, Kargo promotion, Backstage IDP, tuppr Talos/Kubernetes upgrades,
                 # Crossplane S3 provider, scrape targets and alerts, Velero S3 backups -> RustFS
-                - {name: dagger-engine, namespace: dagger, repoURL: registry.dagger.io, chart: dagger-helm, version: 1.0.0-beta.33, wave: "2", trust: "true", psa: privileged}
+                - {name: dagger-engine, namespace: dagger, repoURL: registry.dagger.io, chart: dagger-helm, version: 1.0.0, wave: "2", trust: "true", psa: privileged}
                 # Runner of the self-hosted GitLab (`provision` role `gitlab`); its token comes from `iac`.
                 - {name: gitlab-runner, namespace: gitlab-runner, repoURL: "https://charts.gitlab.io", chart: gitlab-runner, version: "0.96.0", wave: "2", trust: "true", psa: baseline}
+                - {name: git-mirror, namespace: gitlab-runner, repoURL: "https://github.com/superjugger88/gitops.git", revision: main, path: ci, trust: "true", wave: "2", psa: baseline}
                 - {name: renovate, namespace: renovate, repoURL: ghcr.io/renovatebot/charts, chart: renovate, version: "47.39.5", wave: "2", trust: "true", psa: baseline}
                 - {name: kargo, namespace: kargo, repoURL: ghcr.io/akuity/kargo-charts, chart: kargo, version: "1.12.10", wave: "2", trust: "false", psa: baseline}
                 - {name: backstage, namespace: backstage, repoURL: ghcr.io/backstage/charts, chart: backstage, version: "2.13.0", wave: "2", trust: "false", psa: baseline}

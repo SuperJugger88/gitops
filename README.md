@@ -34,6 +34,11 @@ Desired state of everything running in the Kubernetes cluster, reconciled by Arg
   vminsert/vmselect ×2), VictoriaLogs, VictoriaTraces, Alertmanager. The chart's default dashboards and alert
   rules load from pinned commits through Artifact Keeper (`github-raw-remote`), never from the internet.
 - `upgrades/` — desired Talos and Kubernetes versions, rolled out node by node by tuppr.
+- `ci/` — `git-mirror`: every five minutes pushes the GitHub repositories' branches and tags into GitLab group
+  `homelab` (GitLab CE has no pull mirroring; projects and token from `iac`), so their GitLab pipelines run on the
+  in-cluster engine and report back to GitHub. Needs egress to `github.com`.
+- `catalog-info.yaml` — Backstage system `homelab` and group `platform-admins`; every repository has its own
+  `catalog-info.yaml`, registered in `values/backstage/values.yaml`.
 - `values/<app>/values.yaml` — minimal Helm values per chart; upstream defaults stay untouched.
 - `policies/` — Kyverno policies: no `latest` tags, requests/limits in `apps-*`, offline Cosign signatures
   (public half of the OpenBao transit key `homelab-cosign`, read from the ConfigMap `kyverno/homelab-cosign` that `iac` writes; no Rekor/Fulcio) on
