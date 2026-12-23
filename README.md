@@ -66,5 +66,6 @@ Put its manifests in `apps/<app>/stages/{dev,stage,prod}/` and create a Kargo `P
 ## Verify
 
 ```sh
-dagger check --env ci   # kubeconform (appsets, manifests, policies, crossplane, storage, monitoring, upgrades), kyverno test, Trivy, zizmor, shellcheck
+mise run check          # seconds, local toolchain: kubeconform, kyverno test
+dagger check --env ci   # CI gate: kubeconform (appsets, manifests, policies, crossplane, storage, monitoring, upgrades, ci), kyverno test, Trivy, zizmor, shellcheck
 ```
