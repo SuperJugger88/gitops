@@ -13,4 +13,4 @@ Desired Kubernetes cluster state, reconciled by Argo CD (root `homelab` Applicat
 - Secrets enter the cluster only via `ExternalSecret`s backed by `ClusterSecretStore` `openbao`.
 - Cluster-enforced Kyverno policies live in `policies/*.yaml`; Kyverno CLI tests and fixture resources
   live in `tests/policies/<name>/` so Argo CD never applies test fixtures to the cluster.
-- Verify before committing: `dagger check --env ci`.
+- Verify before committing: `mise run check` (seconds); CI runs the full gate, `dagger check --env ci`.

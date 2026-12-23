@@ -11,3 +11,13 @@ openbao = "2.7.4"
 # libzip 3.2.2 was published by hand (arcanis) without provenance; reviewed: same release commit as the repo, runtime diff is 3 parentPath lines.
 "npm:renovate" = { version = "45.44.5", trust_policy_excludes = ["@yarnpkg/libzip@3.2.2"] }
 dagger = "1.0.0"
+kubeconform = "0.8.0"
+
+# The CI gate is `dagger check --env ci`; this is the same validation with the local toolchain.
+[tasks.check]
+description = "Validate manifests (kubeconform) and run the Kyverno policy tests"
+run = [
+  # Directories of `kubernetesManifests` in dagger.toml; flags and schema locations of ci-flow's kubeconform check.
+  "{% raw %}kubeconform -strict -summary -schema-location default -schema-location 'https://raw.githubusercontent.com/datreeio/CRDs-catalog/main/{{.Group}}/{{.ResourceKind}}_{{.ResourceAPIVersion}}.json' appsets manifests policies crossplane storage monitoring upgrades ci{% endraw %}",
+  "kyverno test .",
+]
